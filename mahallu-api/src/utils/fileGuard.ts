@@ -52,6 +52,17 @@ export const detectContentType = (buffer: Buffer): DetectedType | null => {
 };
 
 /**
+ * True when the leading bytes are a video container this product takes: MP4 / MOV / M4V (an `ftyp`
+ * box right after the 4-byte size) or WebM / MKV (the EBML magic). As with images, the client's
+ * `Content-Type` is only a claim; what reaches the encoder is decided by the bytes.
+ */
+export const looksLikeVideo = (buffer: Buffer): boolean => {
+  if (!buffer || buffer.length < 12) return false;
+  if (buffer.subarray(4, 8).toString('latin1') === 'ftyp') return true;
+  return startsWith(buffer, [0x1a, 0x45, 0xdf, 0xa3]);
+};
+
+/**
  * A filename safe to store and to show.
  *
  * Drops every path separator — so `../../etc/passwd` becomes `passwd` — along

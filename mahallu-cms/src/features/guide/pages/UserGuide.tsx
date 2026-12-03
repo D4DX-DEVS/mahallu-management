@@ -13,11 +13,12 @@ import {
   RiRestartLine,
 } from 'react-icons/ri';
 import PageHeader from '@/components/layout/PageHeader';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, LoadingSpinner } from '@/components/ui';
 import { ROUTES } from '@/constants/routes';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/utils/cn';
-import { guideChapters, guideGroups } from '../content';
+import { guideGroups } from '../content';
+import { useGuideChapters } from '../content/useGuideChapters';
 import type { GuideChapter, GuideSection } from '../content/types';
 import shotsJson from '../content/shots.json';
 import GuideFigure from '../components/GuideFigure';
@@ -84,7 +85,7 @@ function ChapterCard({ chapter, index, done }: { chapter: GuideChapter; index: n
   );
 }
 
-function GuideHome({ userId }: { userId: string | undefined }) {
+function GuideHome({ userId, chapters: guideChapters }: { userId: string | undefined; chapters: GuideChapter[] }) {
   const progress = useUserGuideProgress(userId);
   const reset = useGuideProgress((state) => state.reset);
   const doneCount = guideChapters.filter((chapter) => progress.done.includes(chapter.id)).length;
@@ -192,7 +193,10 @@ function Callout({ kind, text }: { kind: keyof typeof CALLOUTS; text: string }) 
 
 function SectionBlock({ section, number }: { section: GuideSection; number: number }) {
   const [activeMark, setActiveMark] = useState<number | null>(null);
-  const marked = new Set((section.figure ? shots[section.figure]?.marks : undefined)?.map((mark) => mark.n));
+  /* Indicators belong to the built-in screenshot; an uploaded replacement has none. */
+  const builtInFigure = section.figureUrl ? undefined : section.figure;
+  const hasFigure = Boolean(section.figureUrl || section.figure);
+  const marked = new Set((builtInFigure ? shots[builtInFigure]?.marks : undefined)?.map((mark) => mark.n));
   const hasSteps = Boolean(section.steps?.length);
 
   return (
@@ -236,17 +240,18 @@ function SectionBlock({ section, number }: { section: GuideSection; number: numb
           </p>
         )}
 
-        {(section.figure || hasSteps) && (
+        {(hasFigure || hasSteps) && (
           <div
             className={cn(
               'mt-4 grid grid-cols-[minmax(0,1fr)] gap-5',
               // The picture keeps its own thumbnail width; the steps take whatever is left.
-              section.figure && hasSteps && 'xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-7'
+              hasFigure && hasSteps && 'xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-7'
             )}
           >
-            {section.figure && (
+            {hasFigure && (
               <GuideFigure
-                shot={section.figure}
+                shot={builtInFigure}
+                src={section.figureUrl}
                 alt={section.caption ?? section.title}
                 caption={section.caption}
                 activeMark={activeMark}
@@ -310,7 +315,15 @@ function SectionBlock({ section, number }: { section: GuideSection; number: numb
   );
 }
 
-function ChapterView({ chapter, userId }: { chapter: GuideChapter; userId: string | undefined }) {
+function ChapterView({
+  chapter,
+  chapters: guideChapters,
+  userId,
+}: {
+  chapter: GuideChapter;
+  chapters: GuideChapter[];
+  userId: string | undefined;
+}) {
   const progress = useUserGuideProgress(userId);
   const setDone = useGuideProgress((state) => state.setDone);
   const setLast = useGuideProgress((state) => state.setLast);
@@ -417,7 +430,8 @@ function ChapterView({ chapter, userId }: { chapter: GuideChapter; userId: strin
 export default function UserGuide() {
   const { chapterId } = useParams<{ chapterId?: string }>();
   const userId = useAuthStore((state) => state.user?.id);
-  const chapter = useMemo(() => guideChapters.find((item) => item.id === chapterId), [chapterId]);
+  const { chapters, loading } = useGuideChapters();
+  const chapter = useMemo(() => chapters.find((item) => item.id === chapterId), [chapters, chapterId]);
   const setWelcomed = useGuideProgress((state) => state.setWelcomed);
 
   /* Someone who found the guide on their own does not need it offered again on the dashboard. */
@@ -425,7 +439,14 @@ export default function UserGuide() {
     if (userId) setWelcomed(userId);
   }, [userId, setWelcomed]);
 
-  if (!chapterId) return <GuideHome userId={userId} />;
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <LoadingSpinner />
+      </div>
+    );
+  }
+  if (!chapterId) return <GuideHome userId={userId} chapters={chapters} />;
   if (!chapter) return <Navigate to={GUIDE_PATH} replace />;
-  return <ChapterView chapter={chapter} userId={userId} />;
+  return <ChapterView chapter={chapter} chapters={chapters} userId={userId} />;
 }

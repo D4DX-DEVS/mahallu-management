@@ -8,7 +8,10 @@ import shotsJson from '../content/shots.json';
 const shots = shotsJson as Record<string, Shot>;
 
 interface GuideFigureProps {
-  shot: string;
+  /** Id of a built-in screenshot: /public/guide/<id>.webp, with its indicators from shots.json. */
+  shot?: string;
+  /** An uploaded screenshot, shown as it is (no indicators). Wins over `shot`. */
+  src?: string;
   alt: string;
   caption?: string;
   /** Indicator the reader is pointing at from the step list, if any. */
@@ -29,19 +32,19 @@ function inlineWidth(meta: Shot | undefined): number {
   return Math.round(Math.min(MAX_WIDTH, (MAX_HEIGHT * meta.w) / meta.h));
 }
 
-interface MarkedImageProps extends Pick<GuideFigureProps, 'shot' | 'alt' | 'activeMark' | 'onMarkHover'> {
+interface MarkedImageProps extends Pick<GuideFigureProps, 'shot' | 'src' | 'alt' | 'activeMark' | 'onMarkHover'> {
   eager?: boolean;
 }
 
 /** The screenshot with its numbered indicators laid over it. */
-function MarkedImage({ shot, alt, activeMark, onMarkHover, eager }: MarkedImageProps) {
-  const meta = shots[shot];
+function MarkedImage({ shot, src, alt, activeMark, onMarkHover, eager }: MarkedImageProps) {
+  const meta = !src && shot ? shots[shot] : undefined;
   /* Indicators wait for the picture: numbered frames over an empty box point at nothing. */
   const [loaded, setLoaded] = useState(false);
   return (
     <div className={cn('relative', !loaded && 'animate-pulse bg-muted')}>
       <img
-        src={`/guide/${shot}.webp`}
+        src={src ?? `/guide/${shot}.webp`}
         alt={alt}
         width={meta?.w}
         height={meta?.h}
@@ -85,16 +88,16 @@ function MarkedImage({ shot, alt, activeMark, onMarkHover, eager }: MarkedImageP
  * control sits under the picture, never on it: an overlaid button always ended
  * up covering the Save button the last indicator points at.
  */
-export default function GuideFigure({ shot, alt, caption, activeMark, onMarkHover }: GuideFigureProps) {
+export default function GuideFigure({ shot, src, alt, caption, activeMark, onMarkHover }: GuideFigureProps) {
   const [zoomed, setZoomed] = useState(false);
   return (
-    <figure className="m-0" style={{ width: inlineWidth(shots[shot]), maxWidth: '100%' }}>
+    <figure className="m-0" style={{ width: inlineWidth(!src && shot ? shots[shot] : undefined), maxWidth: '100%' }}>
       {/* A plain div on purpose: the keyboard and screen-reader route to the zoom is the button below. */}
       <div
         onClick={() => setZoomed(true)}
         className="guide-thumb cursor-zoom-in overflow-hidden rounded-lg border border-border bg-white shadow-sm"
       >
-        <MarkedImage shot={shot} alt={alt} activeMark={activeMark} onMarkHover={onMarkHover} />
+        <MarkedImage shot={shot} src={src} alt={alt} activeMark={activeMark} onMarkHover={onMarkHover} />
       </div>
       <figcaption className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-label text-muted-foreground">
         <span className="min-w-[9rem] flex-1">{caption}</span>
@@ -110,7 +113,7 @@ export default function GuideFigure({ shot, alt, caption, activeMark, onMarkHove
       <Modal isOpen={zoomed} onClose={() => setZoomed(false)} showCloseButton size="xl" className="max-w-[1180px] bg-white">
         <div className="overflow-x-auto pt-6">
           <div className="min-w-[720px]">
-            <MarkedImage shot={shot} alt={alt} activeMark={activeMark} eager />
+            <MarkedImage shot={shot} src={src} alt={alt} activeMark={activeMark} eager />
           </div>
         </div>
       </Modal>

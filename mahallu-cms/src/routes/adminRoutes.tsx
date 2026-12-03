@@ -23,6 +23,10 @@ import DataQualityPage from '@/features/admin/pages/DataQualityPage';
 import AdminCategoriesList from '@/features/admin/pages/CategoriesList';
 import AdminCategoryDetail from '@/features/admin/pages/CategoryDetail';
 import UserGuide from '@/features/guide/pages/UserGuide';
+import VideoGuide from '@/features/guide/pages/VideoGuide';
+import GuideContentList from '@/features/guide/pages/admin/GuideContentList';
+import GuideChapterEditor from '@/features/guide/pages/admin/GuideChapterEditor';
+import VideoGuideAdmin from '@/features/guide/pages/admin/VideoGuideAdmin';
 import { route, superAdminRoute } from './routeHelpers';
 
 export const adminRoutes = [
@@ -78,4 +82,10 @@ export const adminRoutes = [
   // User guide (Malayalam) for the Mahallu admin
   route(ROUTES.GUIDE, <UserGuide />, { allowedRoles: ['mahall'] }, { label: 'User guide' }),
   route(`${ROUTES.GUIDE}/:chapterId`, <UserGuide />, { allowedRoles: ['mahall'] }),
+  route(ROUTES.VIDEO_GUIDE, <VideoGuide />, { allowedRoles: ['mahall'] }, { label: 'Video guide' }),
+
+  // Managing the user guide and the video guide (super admin only, matching the API)
+  superAdminRoute(ROUTES.ADMIN_GUIDE.CONTENT, <GuideContentList />, { label: 'Guide content' }),
+  superAdminRoute(`${ROUTES.ADMIN_GUIDE.CONTENT}/:chapterId`, <GuideChapterEditor />),
+  superAdminRoute(ROUTES.ADMIN_GUIDE.VIDEOS, <VideoGuideAdmin />, { label: 'Guide videos' }),
 ];

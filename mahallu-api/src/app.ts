@@ -71,6 +71,7 @@ import { booksRouter, issuesRouter } from './routes/libraryRoutes';
 import developmentRoutes from './routes/developmentRoutes';
 import developmentIndexRoutes from './routes/developmentIndexRoutes';
 import assistantRoutes from './routes/assistantRoutes';
+import guideRoutes from './routes/guideRoutes';
 
 /** Shared flags the bootstrap flips; read by the readiness probe. */
 export const appState = { shuttingDown: false };
@@ -222,6 +223,7 @@ export const createApp = (): express.Express => {
   app.use('/api/categories', categoryRoutes);
   app.use('/api/petty-cash', pettyCashRoutes);
   app.use('/api/upload', uploadRoutes);
+  app.use('/api/guide', guideRoutes); // User guide edits and the video guide (changes: super admin only)
   app.use('/api/reconciliation', reconciliationRoutes); // money flows needing administrator review
   app.use('/api/documents', documentRoutes);
   app.use('/api/certificates', certificateRoutes);

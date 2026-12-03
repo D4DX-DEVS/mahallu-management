@@ -264,10 +264,15 @@ describe('[isolated] upload flow safety', () => {
     const PUBLIC_URL_FIELDS = [
       'Banner.image', 'Banner.link', 'Feed.image', 'Notification.imageUrl', 'Notification.link', 'Tenant.logo',
       'Khutbah.resourceUrl', 'LibraryBook.resourceUrl',
+      // user-guide screenshots and video-guide videos / posters: public, on the CDN
+      'GuideChapter.sections.figureUrl', 'GuideVideoGroup.videos.url', 'GuideVideoGroup.videos.posterUrl',
     ];
+    // Keys of PUBLIC video-guide objects (<folder>/guide-videos/), kept only so a deleted video's files can be
+    // removed through deleteGuideVideoObject. Never under the private documents folder.
+    const PUBLIC_KEY_FIELDS = ['GuideVideoGroup.videos.key', 'GuideVideoGroup.videos.posterKey'];
     // Names that merely look like storage fields.
     const NOT_STORAGE = ['Certificate.issueKey', 'Wallet.key', 'Transaction.entryKey', 'MasterCategory.key', 'MasterCategoryValue.categoryKey'];
-    const known = new Set([...PRIVATE_KEY_FIELDS, ...PUBLIC_URL_FIELDS, ...NOT_STORAGE]);
+    const known = new Set([...PRIVATE_KEY_FIELDS, ...PUBLIC_URL_FIELDS, ...PUBLIC_KEY_FIELDS, ...NOT_STORAGE]);
     const unknown = found.filter((f) => !known.has(f));
     assert.deepEqual(
       unknown,
@@ -286,7 +291,7 @@ describe('[isolated] upload flow safety', () => {
     assert.equal(await uploadService.isPrivateObjectReferenced(`${world.prefix}t/none.pdf`), false);
   });
 
-  test('inventory tripwire: only four modules write to object storage and only two use multer', () => {
+  test('inventory tripwire: only six modules write to object storage and only three use multer', () => {
     const srcDir = path.join(__dirname, '..');
     const files: string[] = [];
     const walk = (dir: string) => {
@@ -301,11 +306,24 @@ describe('[isolated] upload flow safety', () => {
     const grep = (re: RegExp) => files.filter((f) => re.test(fs.readFileSync(f, 'utf8'))).map(rel).sort();
 
     assert.deepEqual(
-      grep(/uploadPrivateDocument|uploadPrivateBuffer|uploadFileToSpaces|@aws-sdk\/client-s3|PutObjectCommand/),
-      ['controllers/documentController.ts', 'controllers/uploadController.ts', 'services/certificateService.ts', 'services/uploadService.ts'],
+      grep(/uploadPrivateDocument|uploadPrivateBuffer|uploadFileToSpaces|uploadGuideVideoObject|@aws-sdk\/client-s3|PutObjectCommand/),
+      [
+        'controllers/documentController.ts',
+        // guide screenshots: a public image with no record in the same request, like banners
+        'controllers/guideController.ts',
+        'controllers/uploadController.ts',
+        'services/certificateService.ts',
+        'services/uploadService.ts',
+        // video guide: uploads after compressing, and deletes what it stored when the record is gone or the job fails
+        'services/videoGuideService.ts',
+      ],
       'a new place that writes to object storage must be added to this inventory AND given upload -> save clean-up',
     );
-    assert.deepEqual(grep(/from 'multer'|require\('multer'\)/), ['controllers/documentController.ts', 'controllers/uploadController.ts']);
+    assert.deepEqual(grep(/from 'multer'|require\('multer'\)/), [
+      'controllers/documentController.ts',
+      'controllers/guideController.ts',
+      'controllers/uploadController.ts',
+    ]);
     // registration / member flows only LINK already-uploaded DocumentFile ids; they never upload
     assert.deepEqual(grep(/DeleteObjectCommand/), ['services/uploadService.ts']);
   });
