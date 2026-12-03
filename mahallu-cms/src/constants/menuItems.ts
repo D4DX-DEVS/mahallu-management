@@ -66,6 +66,8 @@ export interface MenuItem {
   sensitiveKey?: SensitiveModuleKey;
   /** CEO decision: hidden for current ERP version, retained for future. Do not delete. */
   hidden?: boolean;
+  /** Drawn as a solid brand-green row in the sidebar (the two guides), like the navbar's guide button. */
+  filled?: boolean;
 }
 
 /* ===========================================================================
@@ -126,6 +128,7 @@ export const menuItems: MenuItem[] = [
     icon: RiBookOpenLine,
     path: '/guide',
     allowedRoles: ADMIN_ROLES,
+    filled: true,
   },
   {
     // The same ground as the user guide, as videos grouped into parts.
@@ -135,6 +138,7 @@ export const menuItems: MenuItem[] = [
     icon: RiPlayCircleLine,
     path: '/video-guide',
     allowedRoles: ADMIN_ROLES,
+    filled: true,
   },
 
   /* ---------------------------------------------------------------- Member */

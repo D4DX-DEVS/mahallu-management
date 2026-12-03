@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RiArrowLeftLine, RiArrowRightLine, RiFilmLine, RiPlayFill } from 'react-icons/ri';
 import PageHeader from '@/components/layout/PageHeader';
@@ -14,9 +14,39 @@ interface Entry {
   video: GuideVideo;
 }
 
+/* Height of everything in the player column that is not the picture (page title, part buttons,
+   video title, a short description, previous/next). The picture gets what is left of the screen. */
+const PLAYER_CHROME_PX = 352;
+
+/**
+ * From xl the page is as tall as the screen and no taller, so the page itself never scrolls: the
+ * list of videos scrolls inside its own column. Returns the height the page may take (the main
+ * scroll area less its padding), or undefined below xl, where the page is one scrolling column.
+ */
+function useFitHeight(): number | undefined {
+  const [height, setHeight] = useState<number>();
+  useLayoutEffect(() => {
+    const main = document.getElementById('main-content');
+    if (!main) return;
+    const wide = window.matchMedia('(min-width: 1280px)');
+    const fit = () => {
+      const style = getComputedStyle(main);
+      const room = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      // On a very short window, scroll the page a little rather than squeeze the picture to nothing.
+      setHeight(wide.matches ? Math.max(room, 560) : undefined);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(main);
+    return () => observer.disconnect();
+  }, []);
+  return height;
+}
+
 /**
  * The video guide for the Mahallu admin: one player, and beside it every video
- * grouped into its part, in the order the Super Admin numbered them. The page
+ * grouped into its part, in the order the Super Admin numbered them. The part
+ * buttons at the top narrow the list (and previous/next) to one part. The page
  * chrome is Malayalam, like the written guide.
  */
 export default function VideoGuide() {
@@ -26,7 +56,10 @@ export default function VideoGuide() {
   const [params, setParams] = useSearchParams();
   /* Play at once only when the viewer picked the video; never on arriving at the page. */
   const [autoPlay, setAutoPlay] = useState(false);
+  /* The part whose videos are listed; null lists every part. */
+  const [partId, setPartId] = useState<string | null>(null);
   const player = useRef<HTMLDivElement>(null);
+  const fitHeight = useFitHeight();
 
   const load = async () => {
     try {
@@ -49,7 +82,8 @@ export default function VideoGuide() {
     void load();
   }, []);
 
-  const entries = useMemo<Entry[]>(() => groups.flatMap((group) => group.videos.map((video) => ({ group, video }))), [groups]);
+  const shownGroups = useMemo(() => (partId ? groups.filter((group) => group.id === partId) : groups), [groups, partId]);
+  const entries = useMemo<Entry[]>(() => shownGroups.flatMap((group) => group.videos.map((video) => ({ group, video }))), [shownGroups]);
   const selectedId = params.get('v');
   const index = Math.max(0, entries.findIndex((entry) => entry.video.id === selectedId));
   const current = entries[index];
@@ -63,6 +97,23 @@ export default function VideoGuide() {
     if (scroll) player.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const selectPart = (group: GuideVideoGroup | null) => {
+    setPartId(group ? group.id : null);
+    // Picking a part loads its first video, unless the one on screen already belongs to it.
+    if (group && current?.group.id !== group.id) {
+      setAutoPlay(false);
+      setParams({ v: group.videos[0].id }, { replace: true });
+    }
+  };
+
+  const partButton = (active: boolean) =>
+    cn(
+      'inline-flex min-h-9 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      active
+        ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+        : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-accent hover:text-accent-foreground'
+    );
+
   if (loading) {
     return (
       <div className="flex justify-center py-16">
@@ -72,8 +123,12 @@ export default function VideoGuide() {
   }
 
   return (
-    <div className="guide-prose" lang="ml">
-      <PageHeader title="വീഡിയോ ഗൈഡ്" description="ZAAD ഉപയോഗിക്കേണ്ട രീതി വീഡിയോകളിലൂടെ — ഭാഗം തിരിച്ച്, ക്രമത്തിൽ." />
+    <div className="guide-prose xl:flex xl:flex-col" lang="ml" style={fitHeight ? { height: fitHeight } : undefined}>
+      <PageHeader
+        title="വീഡിയോ ഗൈഡ്"
+        description="ZAAD ഉപയോഗിക്കേണ്ട രീതി വീഡിയോകളിലൂടെ — ഭാഗം തിരിച്ച്, ക്രമത്തിൽ."
+        className="mb-4 pb-4"
+      />
 
       {loadError ? (
         <Alert variant="error" title="വീഡിയോകൾ ലഭിച്ചില്ല" action={{ label: 'വീണ്ടും ശ്രമിക്കുക', onClick: () => void load() }}>
@@ -84,101 +139,138 @@ export default function VideoGuide() {
           <EmptyState icon={<RiFilmLine />} variant="info" title="വീഡിയോകൾ ഉടൻ ലഭ്യമാകും" description="വീഡിയോ ഗൈഡ് തയ്യാറായിക്കൊണ്ടിരിക്കുന്നു. അതുവരെ സൈഡ്‌ബാറിലെ User guide ഉപയോഗിക്കാം." />
         </Card>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <div ref={player} className="min-w-0 scroll-mt-4">
-            <div className="overflow-hidden rounded-lg border border-border bg-black shadow-sm">
-              {/* Keyed by video: a new source gets a new element, so the old one stops loading at once.
-                  preload="metadata" fetches only the index; the picture is streamed as it plays. */}
-              <video
-                key={current.video.id}
-                src={current.video.url}
-                poster={current.video.posterUrl}
-                controls
-                playsInline
-                preload="metadata"
-                autoPlay={autoPlay}
-                onEnded={() => next && select(next, false)}
-                className="aspect-video w-full bg-black"
-              />
-            </div>
-
-            <div className="mt-4">
-              <p className="text-label font-semibold text-primary">
-                ഭാഗം {current.group.number} · {current.group.title}
-              </p>
-              <h2 className="mt-1 text-lg font-semibold text-foreground">
-                {current.video.number}. {current.video.title}
-              </h2>
-              {current.video.description && (
-                <p className="mt-2 max-w-3xl whitespace-pre-line text-sm text-foreground/90">{current.video.description}</p>
-              )}
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <Button variant="outline" icon={<RiArrowLeftLine />} disabled={!previous} onClick={() => previous && select(previous)}>
-                മുമ്പത്തേത്
-              </Button>
-              <span className="text-sm tabular-nums text-muted-foreground">
-                {index + 1} / {entries.length}
-              </span>
-              <Button variant="outline" trailing={<RiArrowRightLine />} disabled={!next} onClick={() => next && select(next)}>
-                അടുത്തത്
-              </Button>
-            </div>
+        <>
+          {/* One row that scrolls sideways on a phone, so six parts do not push the player off the screen. */}
+          <div
+            role="group"
+            aria-label="ഭാഗങ്ങൾ"
+            className="no-scrollbar -mx-1 mb-3 flex gap-2 overflow-x-auto px-1 py-1 sm:flex-wrap sm:overflow-visible"
+          >
+            <button type="button" aria-pressed={!partId} onClick={() => selectPart(null)} className={partButton(!partId)}>
+              എല്ലാം
+            </button>
+            {groups.map((group) => (
+              <button
+                key={group.id}
+                type="button"
+                aria-pressed={partId === group.id}
+                onClick={() => selectPart(group)}
+                className={partButton(partId === group.id)}
+              >
+                ഭാഗം {group.number}
+                <span className="font-medium opacity-80">· {group.title}</span>
+              </button>
+            ))}
           </div>
 
-          <nav aria-label="വീഡിയോകൾ" className="min-w-0 space-y-5 xl:max-h-[calc(100vh-11rem)] xl:overflow-y-auto xl:pr-1">
-            {groups.map((group) => (
-              <section key={group.id} aria-labelledby={`video-part-${group.id}`}>
-                <h3 id={`video-part-${group.id}`} className="text-sm font-semibold text-foreground">
-                  <span className="text-primary">ഭാഗം {group.number}</span> · {group.title}
-                </h3>
-                {group.description && <p className="mt-0.5 text-label text-muted-foreground">{group.description}</p>}
-                <ul className="m-0 mt-2 list-none space-y-1.5 p-0">
-                  {group.videos.map((video) => {
-                    const active = video.id === current.video.id;
-                    return (
-                      <li key={video.id}>
-                        <button
-                          type="button"
-                          onClick={() => select({ group, video })}
-                          aria-current={active ? 'true' : undefined}
-                          className={cn(
-                            'flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            active ? 'border-primary/50 bg-primary/[0.06]' : 'border-border bg-card hover:border-primary/40 hover:bg-subtle'
-                          )}
-                        >
-                          <span className="relative flex h-14 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-                            {video.posterUrl ? (
-                              <img src={video.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
-                            ) : (
-                              <RiFilmLine className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+          <div
+            className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-6 xl:flex-1 xl:grid-rows-[minmax(0,1fr)]"
+            // The picture is only as wide as its share of the screen height allows; the list takes the rest.
+            style={
+              fitHeight
+                ? { gridTemplateColumns: `minmax(0, ${Math.round(((fitHeight - PLAYER_CHROME_PX) * 16) / 9)}px) minmax(22rem, 1fr)` }
+                : undefined
+            }
+          >
+            <div ref={player} className="min-w-0 scroll-mt-4 xl:overflow-y-auto">
+              <div className="overflow-hidden rounded-lg border border-border bg-black shadow-sm">
+                {/* Keyed by video: a new source gets a new element, so the old one stops loading at once.
+                    preload="metadata" fetches only the index; the picture is streamed as it plays. */}
+                <video
+                  key={current.video.id}
+                  src={current.video.url}
+                  poster={current.video.posterUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  autoPlay={autoPlay}
+                  onEnded={() => next && select(next, false)}
+                  className="aspect-video w-full bg-black"
+                />
+              </div>
+
+              <div className="mt-4">
+                <p className="text-label font-semibold text-primary">
+                  ഭാഗം {current.group.number} · {current.group.title}
+                </p>
+                <h2 className="mt-1 text-lg font-semibold text-foreground">
+                  {current.video.number}. {current.video.title}
+                </h2>
+                {current.video.description && (
+                  <p className="mt-2 max-w-3xl whitespace-pre-line text-sm text-foreground/90">{current.video.description}</p>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                <Button variant="outline" icon={<RiArrowLeftLine />} disabled={!previous} onClick={() => previous && select(previous)}>
+                  മുമ്പത്തേത്
+                </Button>
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {index + 1} / {entries.length}
+                </span>
+                <Button variant="outline" trailing={<RiArrowRightLine />} disabled={!next} onClick={() => next && select(next)}>
+                  അടുത്തത്
+                </Button>
+              </div>
+            </div>
+
+            <nav aria-label="വീഡിയോകൾ" className="min-w-0 space-y-5 xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
+              {shownGroups.map((group) => (
+                <section key={group.id} aria-labelledby={`video-part-${group.id}`}>
+                  {/* Solid, so the rows scrolling under the pinned heading do not show through it. */}
+                  <h3
+                    id={`video-part-${group.id}`}
+                    className="sticky top-0 z-10 rounded-md bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground"
+                  >
+                    <span className="font-bold text-primary">ഭാഗം {group.number}</span> · {group.title}
+                  </h3>
+                  {group.description && <p className="mt-1.5 px-1 text-label text-muted-foreground">{group.description}</p>}
+                  <ul className="m-0 mt-2 list-none space-y-1.5 p-0">
+                    {group.videos.map((video) => {
+                      const active = video.id === current.video.id;
+                      return (
+                        <li key={video.id}>
+                          <button
+                            type="button"
+                            onClick={() => select({ group, video })}
+                            aria-current={active ? 'true' : undefined}
+                            className={cn(
+                              'flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              active ? 'border-primary/50 bg-primary/[0.06]' : 'border-border bg-card hover:border-primary/40 hover:bg-subtle'
                             )}
-                            {active && (
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/35">
-                                <RiPlayFill className="h-6 w-6 text-white" aria-hidden="true" />
-                              </span>
-                            )}
-                            {video.durationSec ? (
-                              <span className="absolute bottom-0.5 right-0.5 rounded-sm bg-black/75 px-1 text-xs font-medium tabular-nums text-white">
-                                {formatDuration(video.durationSec)}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="min-w-0 flex-1 text-sm">
-                            <span className={cn('block font-semibold', active ? 'text-primary' : 'text-foreground')}>
-                              {video.number}. {video.title}
+                          >
+                            <span className="relative flex h-14 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+                              {video.posterUrl ? (
+                                <img src={video.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              ) : (
+                                <RiFilmLine className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                              )}
+                              {active && (
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/35">
+                                  <RiPlayFill className="h-6 w-6 text-white" aria-hidden="true" />
+                                </span>
+                              )}
+                              {video.durationSec ? (
+                                <span className="absolute bottom-0.5 right-0.5 rounded-sm bg-black/75 px-1 text-xs font-medium tabular-nums text-white">
+                                  {formatDuration(video.durationSec)}
+                                </span>
+                              ) : null}
                             </span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </nav>
-        </div>
+                            <span className="min-w-0 flex-1 text-sm">
+                              <span className={cn('block font-semibold', active ? 'text-primary' : 'text-foreground')}>
+                                {video.number}. {video.title}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </nav>
+          </div>
+        </>
       )}
     </div>
   );
