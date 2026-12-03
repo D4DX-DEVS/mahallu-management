@@ -94,6 +94,31 @@ describe('compression settings', () => {
     assert.equal(valueOf('-movflags'), '+faststart');
   });
 
+  test('memory is budgeted: single-threaded decode, capped encoder threads, short lookahead', () => {
+    assert.ok(args.indexOf('-threads') < args.indexOf('-i'), 'the decoder thread count is an input option');
+    assert.equal(args[args.indexOf('-threads') + 1], '1');
+    assert.equal(args[args.lastIndexOf('-threads') + 1], '2', 'encoder threads default to 2');
+    assert.equal(valueOf('-filter_threads'), '1');
+    assert.match(valueOf('-x264-params'), /rc-lookahead=20/);
+  });
+
+  test('GUIDE_VIDEO_THREADS sets the encoder threads, within 1-8', () => {
+    const saved = process.env.GUIDE_VIDEO_THREADS;
+    try {
+      process.env.GUIDE_VIDEO_THREADS = '4';
+      const four = compressArgs('a', 'b');
+      assert.equal(four[four.lastIndexOf('-threads') + 1], '4');
+      for (const bad of ['0', '64', 'lots', '']) {
+        process.env.GUIDE_VIDEO_THREADS = bad;
+        const fallback = compressArgs('a', 'b');
+        assert.equal(fallback[fallback.lastIndexOf('-threads') + 1], '2', `"${bad}" falls back to 2`);
+      }
+    } finally {
+      if (saved === undefined) delete process.env.GUIDE_VIDEO_THREADS;
+      else process.env.GUIDE_VIDEO_THREADS = saved;
+    }
+  });
+
   test('resolution is capped, never raised, and audio is optional', () => {
     assert.match(valueOf('-vf'), /min\(1920,iw\)/);
     assert.ok(args.includes('0:a:0?'), 'a recording without sound must still encode');

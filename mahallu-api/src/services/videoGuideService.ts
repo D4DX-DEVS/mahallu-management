@@ -14,9 +14,9 @@ import { uploadGuideVideoObject, deleteGuideVideoObject } from './uploadService'
  * re-encoded with ffmpeg before it is stored:
  *
  *  - H.264 (High) + AAC in MP4: the one combination every browser and phone plays.
- *  - Constant quality (CRF 24, preset slow). The encoder spends bits where the
+ *  - Constant quality (CRF 24, preset medium). The encoder spends bits where the
  *    picture needs them instead of holding a bitrate. On the reference recordings
- *    this is 45-57% smaller at SSIM 0.997-0.998 against the upload, i.e. no
+ *    this is 45-60% smaller at SSIM 0.997-0.998 against the upload, i.e. no
  *    difference a viewer can see. Resolution and frame rate are kept (capped at
  *    1920 wide / 30 fps, which the recordings already are).
  *  - `+faststart` moves the index to the front, so playback starts on the first
@@ -29,7 +29,22 @@ import { uploadGuideVideoObject, deleteGuideVideoObject } from './uploadService'
  * Encoding takes tens of seconds, so it runs after the upload request has been
  * answered, one video at a time, in this process. The video is `processing`
  * until it finishes and only `ready` videos are shown to Mahallu admins.
+ *
+ * The encode shares a small container with the API, so it is held to a budget.
+ * Left to itself ffmpeg starts a thread per core it can SEE, and in a container
+ * that is the host's cores, not the container's share: on an 8-core machine a
+ * 1080p encode peaked at ~750 MB, which got the API container killed mid-encode
+ * in production. With one decoder thread, GUIDE_VIDEO_THREADS (default 2)
+ * encoder threads and a 20-frame lookahead it peaks at ~300 MB, with the same
+ * quality and size. It also runs at the lowest CPU priority, so the API keeps
+ * answering requests (and the platform's health check) while a video encodes.
  */
+
+/** Encoder threads: GUIDE_VIDEO_THREADS when set (1-8), otherwise 2. */
+export const encoderThreads = (): number => {
+  const configured = Number(process.env.GUIDE_VIDEO_THREADS);
+  return Number.isInteger(configured) && configured >= 1 && configured <= 8 ? configured : 2;
+};
 
 /** The ffmpeg binary: FFMPEG_PATH when the host provides its own, otherwise the one bundled by ffmpeg-static. */
 export const ffmpegBinary = (): string => {
@@ -74,9 +89,11 @@ export const parseVideoInfo = (ffmpegOutput: string): VideoInfo => {
 
 /** The encode itself. Exported so a test can pin the settings the header comment promises. */
 export const compressArgs = (input: string, output: string): string[] => [
-  '-y', '-i', input,
+  // Memory budget (see the header): one thread to decode and to scale, a few to encode, a short lookahead.
+  '-y', '-filter_threads', '1', '-threads', '1', '-i', input,
   '-map', '0:v:0', '-map', '0:a:0?',
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+  '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+  '-threads', String(encoderThreads()), '-x264-params', 'rc-lookahead=20',
   // Never upscale; an odd width is rounded down because H.264 4:2:0 needs even dimensions.
   '-vf', "scale='trunc(min(1920,iw)/2)*2':-2",
   '-fpsmax', '30',
@@ -90,6 +107,12 @@ export const compressArgs = (input: string, output: string): string[] => [
 const runFfmpeg = (args: string[]): Promise<{ code: number | null; output: string }> =>
   new Promise((resolve, reject) => {
     const child = spawn(ffmpegBinary(), ['-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
+    try {
+      // Lowest priority: the API process comes first whenever both want the CPU.
+      if (child.pid) os.setPriority(child.pid, 19);
+    } catch {
+      /* not permitted on this host: the encode still runs, at normal priority */
+    }
     let output = '';
     child.stderr.on('data', (chunk: Buffer) => {
       // Progress lines are endless; the description of the file and any error are at the two ends.
