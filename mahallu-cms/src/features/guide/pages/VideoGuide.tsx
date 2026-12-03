@@ -14,33 +14,51 @@ interface Entry {
   video: GuideVideo;
 }
 
-/* Height of everything in the player column that is not the picture (page title, part buttons,
-   video title, a short description, previous/next). The picture gets what is left of the screen. */
-const PLAYER_CHROME_PX = 352;
+/* The picture is never drawn narrower than this. On a screen too short to fit it, the page grows
+   past the screen and scrolls, rather than shrink the picture to a thumbnail. */
+const MIN_PICTURE_WIDTH = 560;
+
+interface Fit {
+  /** Height the page may take: the main scroll area less its padding. */
+  height: number;
+  /** Width of the picture that leaves room, at that height, for everything above and below it. */
+  pictureWidth: number;
+}
 
 /**
  * From xl the page is as tall as the screen and no taller, so the page itself never scrolls: the
- * list of videos scrolls inside its own column. Returns the height the page may take (the main
- * scroll area less its padding), or undefined below xl, where the page is one scrolling column.
+ * list of videos scrolls inside its own column. The picture is sized from what is left of that
+ * height once the page title, the part buttons and the text under the player (measured, since
+ * titles and descriptions wrap) have taken theirs; MIN_PICTURE_WIDTH is the one case where the page
+ * does scroll. `fit` is undefined below xl, where the page is one scrolling column. `ready` says the player is on screen, so there is something to measure.
  */
-function useFitHeight(): number | undefined {
-  const [height, setHeight] = useState<number>();
+function useFitLayout(ready: boolean) {
+  const root = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const info = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<Fit>();
   useLayoutEffect(() => {
     const main = document.getElementById('main-content');
     if (!main) return;
     const wide = window.matchMedia('(min-width: 1280px)');
-    const fit = () => {
+    const measure = () => {
+      if (!wide.matches) return setFit(undefined);
       const style = getComputedStyle(main);
       const room = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      // On a very short window, scroll the page a little rather than squeeze the picture to nothing.
-      setHeight(wide.matches ? Math.max(room, 560) : undefined);
+      const above = root.current && grid.current ? grid.current.offsetTop - root.current.offsetTop : 0;
+      // 2px: the player's border.
+      const around = above + (info.current?.offsetHeight ?? 0) + 2;
+      const height = Math.max(room, around + Math.ceil((MIN_PICTURE_WIDTH * 9) / 16));
+      const pictureWidth = Math.floor(((height - around) * 16) / 9);
+      setFit((was) => (was && was.height === height && was.pictureWidth === pictureWidth ? was : { height, pictureWidth }));
     };
-    fit();
-    const observer = new ResizeObserver(fit);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(main);
+    if (info.current) observer.observe(info.current);
     return () => observer.disconnect();
-  }, []);
-  return height;
+  }, [ready]);
+  return { root, grid, info, fit };
 }
 
 /**
@@ -59,7 +77,6 @@ export default function VideoGuide() {
   /* The part whose videos are listed; null lists every part. */
   const [partId, setPartId] = useState<string | null>(null);
   const player = useRef<HTMLDivElement>(null);
-  const fitHeight = useFitHeight();
 
   const load = async () => {
     try {
@@ -89,6 +106,7 @@ export default function VideoGuide() {
   const current = entries[index];
   const previous = entries[index - 1];
   const next = entries[index + 1];
+  const { root, grid, info, fit } = useFitLayout(Boolean(current));
 
   const select = (entry: Entry, scroll = true) => {
     setAutoPlay(true);
@@ -123,7 +141,7 @@ export default function VideoGuide() {
   }
 
   return (
-    <div className="guide-prose xl:flex xl:flex-col" lang="ml" style={fitHeight ? { height: fitHeight } : undefined}>
+    <div ref={root} className="guide-prose xl:flex xl:flex-col" lang="ml" style={fit ? { height: fit.height } : undefined}>
       <PageHeader
         title="വീഡിയോ ഗൈഡ്"
         description="ZAAD ഉപയോഗിക്കേണ്ട രീതി വീഡിയോകളിലൂടെ — ഭാഗം തിരിച്ച്, ക്രമത്തിൽ."
@@ -164,15 +182,12 @@ export default function VideoGuide() {
           </div>
 
           <div
+            ref={grid}
             className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-6 xl:flex-1 xl:grid-rows-[minmax(0,1fr)]"
             // The picture is only as wide as its share of the screen height allows; the list takes the rest.
-            style={
-              fitHeight
-                ? { gridTemplateColumns: `minmax(0, ${Math.round(((fitHeight - PLAYER_CHROME_PX) * 16) / 9)}px) minmax(22rem, 1fr)` }
-                : undefined
-            }
+            style={fit ? { gridTemplateColumns: `minmax(0, ${fit.pictureWidth}px) minmax(22rem, 1fr)` } : undefined}
           >
-            <div ref={player} className="min-w-0 scroll-mt-4 xl:overflow-y-auto">
+            <div ref={player} className="no-scrollbar min-w-0 scroll-mt-4 xl:overflow-y-auto">
               <div className="overflow-hidden rounded-lg border border-border bg-black shadow-sm">
                 {/* Keyed by video: a new source gets a new element, so the old one stops loading at once.
                     preload="metadata" fetches only the index; the picture is streamed as it plays. */}
@@ -189,7 +204,8 @@ export default function VideoGuide() {
                 />
               </div>
 
-              <div className="mt-4">
+              {/* Measured by useFitLayout: its spacing is padding, so it counts towards the height. */}
+              <div ref={info} className="pt-4">
                 <p className="text-label font-semibold text-primary">
                   ഭാഗം {current.group.number} · {current.group.title}
                 </p>
@@ -199,22 +215,22 @@ export default function VideoGuide() {
                 {current.video.description && (
                   <p className="mt-2 max-w-3xl whitespace-pre-line text-sm text-foreground/90">{current.video.description}</p>
                 )}
-              </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                <Button variant="outline" icon={<RiArrowLeftLine />} disabled={!previous} onClick={() => previous && select(previous)}>
-                  മുമ്പത്തേത്
-                </Button>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {index + 1} / {entries.length}
-                </span>
-                <Button variant="outline" trailing={<RiArrowRightLine />} disabled={!next} onClick={() => next && select(next)}>
-                  അടുത്തത്
-                </Button>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <Button variant="outline" icon={<RiArrowLeftLine />} disabled={!previous} onClick={() => previous && select(previous)}>
+                    മുമ്പത്തേത്
+                  </Button>
+                  <span className="text-sm tabular-nums text-muted-foreground">
+                    {index + 1} / {entries.length}
+                  </span>
+                  <Button variant="outline" trailing={<RiArrowRightLine />} disabled={!next} onClick={() => next && select(next)}>
+                    അടുത്തത്
+                  </Button>
+                </div>
               </div>
             </div>
 
-            <nav aria-label="വീഡിയോകൾ" className="min-w-0 space-y-5 xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
+            <nav aria-label="വീഡിയോകൾ" className="no-scrollbar min-w-0 space-y-5 xl:overflow-y-auto xl:overscroll-contain">
               {shownGroups.map((group) => (
                 <section key={group.id} aria-labelledby={`video-part-${group.id}`}>
                   {/* Solid, so the rows scrolling under the pinned heading do not show through it. */}
