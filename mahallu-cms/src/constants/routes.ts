@@ -10,6 +10,15 @@ export const ROUTES = {
 
   // User guide (Mahallu admin)
   GUIDE: '/guide',
+  // Video guide (Mahallu admin). Not under /guide: the sidebar marks an item active by path prefix.
+  VIDEO_GUIDE: '/video-guide',
+
+  // Managing both guides (Super Admin)
+  ADMIN_GUIDE: {
+    CONTENT: '/admin/guide-content',
+    CHAPTER: (chapterId: string) => `/admin/guide-content/${chapterId}`,
+    VIDEOS: '/admin/guide-videos',
+  },
 
   // Member Portal
   MEMBER: {

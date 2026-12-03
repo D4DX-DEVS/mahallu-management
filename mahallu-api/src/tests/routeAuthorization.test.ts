@@ -828,6 +828,7 @@ describe('sweep of every router module', () => {
     developmentRoutes: ['ADMIN'],
     employmentRoutes: ['ADMIN'],
     exportRoutes: ['ADMIN'],
+    guideRoutes: ['ADMIN'],
     healthRoutes: ['ADMIN', 'the sensitive listing additionally needs the per-user sensitive-module grant'],
     khutbahRoutes: ['ADMIN'],
     libraryRoutes: ['ADMIN'],

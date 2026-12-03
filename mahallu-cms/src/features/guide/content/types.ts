@@ -16,6 +16,12 @@ export interface GuideSection {
   to?: string;
   /** Screenshot id: a file in /public/guide and a key in shots.json. */
   figure?: string;
+  /**
+   * A screenshot the Super Admin uploaded in place of the built-in one. Shown
+   * instead of `figure`, and without numbered indicators: those are positioned
+   * for the built-in picture only.
+   */
+  figureUrl?: string;
   caption?: string;
   /**
    * Numbered from 1. A step is tied to a screenshot indicator by its number:
@@ -41,6 +47,10 @@ export interface GuideChapter {
   summary: string;
   icon: ComponentType<{ className?: string }>;
   sections: GuideSection[];
+  /** Set by the Super Admin: kept in the editor, not shown to Mahallu admins. */
+  hidden?: boolean;
+  /** The text comes from a Super Admin edit, not from the built-in chapter. */
+  edited?: boolean;
 }
 
 export interface GuideGroup {

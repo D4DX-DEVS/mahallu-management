@@ -62,7 +62,7 @@ function getS3Client(): S3Client {
 
 export async function uploadFileToSpaces(
   file: Express.Multer.File,
-  folderType: 'notifications' | 'banners' = 'notifications'
+  folderType: 'notifications' | 'banners' | 'guide' = 'notifications'
 ): Promise<string> {
   const missing = getMissingSpacesVars();
   if (missing.length > 0) {
@@ -99,6 +99,63 @@ export async function uploadFileToSpaces(
 
   const endpoint = normalizeEndpoint(process.env.DO_SPACES_ENDPOINT as string);
   return `https://${process.env.DO_SPACES_BUCKET}.${endpoint}/${key}`;
+}
+
+/** Folder (under DO_SPACES_FOLDER) that holds the video guide's compressed videos and their posters. */
+const GUIDE_VIDEO_FOLDER = 'guide-videos';
+
+const publicUrlForKey = (key: string): string => {
+  const cdnEndpoint = process.env.DO_SPACES_CDN_ENDPOINT;
+  if (cdnEndpoint) return `${cdnEndpoint.replace(/\/$/, '')}/${key}`;
+  const endpoint = normalizeEndpoint(process.env.DO_SPACES_ENDPOINT as string);
+  return `https://${process.env.DO_SPACES_BUCKET}.${endpoint}/${key}`;
+};
+
+/**
+ * Stores a video-guide file (the compressed video or its poster) as a PUBLIC object and returns its
+ * key and URL. The name is random and never reused, so the object is cached for a year: a Mahallu
+ * admin who replays a video is served from the CDN edge or the browser cache, not from storage.
+ */
+export async function uploadGuideVideoObject(
+  buffer: Buffer,
+  ext: 'mp4' | 'jpg',
+  contentType: string
+): Promise<{ key: string; url: string }> {
+  const s3 = getS3Client();
+  const folder = process.env.DO_SPACES_FOLDER || 'uploads';
+  const key = `${folder}/${GUIDE_VIDEO_FOLDER}/${Date.now()}-${Math.random().toString(36).slice(2, 11)}.${ext}`;
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: process.env.DO_SPACES_BUCKET!,
+      Key: key,
+      Body: buffer,
+      ContentType: contentType,
+      CacheControl: 'public, max-age=31536000, immutable',
+      ACL: 'public-read',
+    })
+  );
+  return { key, url: publicUrlForKey(key) };
+}
+
+/**
+ * Removes a video-guide object. Only keys this service generated under the video-guide folder are
+ * accepted, so a bad key can never delete anything else in the bucket. Never throws; returns whether
+ * the object is gone.
+ */
+export async function deleteGuideVideoObject(key: unknown): Promise<boolean> {
+  const prefix = `${process.env.DO_SPACES_FOLDER || 'uploads'}/${GUIDE_VIDEO_FOLDER}/`;
+  if (typeof key !== 'string' || !key.startsWith(prefix) || !/^[a-z0-9-]+\.(mp4|jpg)$/.test(key.slice(prefix.length))) {
+    console.error('[Upload] Refused to delete an object outside the video guide folder');
+    return false;
+  }
+  try {
+    await getS3Client().send(new DeleteObjectCommand({ Bucket: process.env.DO_SPACES_BUCKET!, Key: key }));
+    return true;
+  } catch (error: any) {
+    if (isMissingObjectError(error)) return true;
+    console.error('[Upload] Could not remove a video guide object:', error?.name || 'storage error');
+    return false;
+  }
 }
 
 export const DOCUMENT_ALLOWED_MIME_TYPES = Object.keys(DOCUMENT_MIME_TO_EXT);

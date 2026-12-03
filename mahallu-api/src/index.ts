@@ -15,6 +15,7 @@ import { logTransactionMode } from './utils/transaction';
 import { seedCategories } from './utils/seedCategories';
 import { startVarisangyaReminderScheduler } from './services/varisangyaNotificationService';
 import { startCommitteeTermScheduler } from './services/committeeTermService';
+import { failInterruptedVideos } from './services/videoGuideService';
 
 // Load environment variables from the correct path
 // When running with ts-node, __dirname is src/, so go up one level
@@ -134,6 +135,9 @@ const listenForRequests = () => {
       // Daily committee term-expiry notifications
       stopJobs.push(startCommitteeTermScheduler());
     }
+    // Video-guide uploads that were mid-compression when the process last stopped. Not a scheduled
+    // job: the compression queue lives in every instance that takes uploads, so every instance checks.
+    void failInterruptedVideos();
   });
 
   // A port already in use used to surface as a bare stack trace and a dead process.

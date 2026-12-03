@@ -18,6 +18,7 @@ import {
   RiFileReduceLine,
   RiFileAddLine,
   RiFileTextLine,
+  RiFilmLine,
   RiGiftLine,
   RiLayoutGridLine,
   RiMailSendLine,
@@ -33,6 +34,7 @@ import {
   RiIndeterminateCircleLine,
   RiBox3Line,
   RiPieChartLine,
+  RiPlayCircleLine,
   RiSendPlaneLine,
   RiSettings2Line,
   RiShieldCheckLine,
@@ -123,6 +125,15 @@ export const menuItems: MenuItem[] = [
     section: 'Overview',
     icon: RiBookOpenLine,
     path: '/guide',
+    allowedRoles: ADMIN_ROLES,
+  },
+  {
+    // The same ground as the user guide, as videos grouped into parts.
+    id: 'video-guide',
+    label: 'Video guide',
+    section: 'Overview',
+    icon: RiPlayCircleLine,
+    path: '/video-guide',
     allowedRoles: ADMIN_ROLES,
   },
 
@@ -1004,6 +1015,9 @@ export const menuItems: MenuItem[] = [
         path: '/admin/categories',
         superAdminOnly: true,
       },
+      // What Mahallu admins read and watch under "User guide" and "Video guide".
+      { id: 'guide-content', label: 'Guide content', icon: RiBookOpenLine, path: '/admin/guide-content', superAdminOnly: true },
+      { id: 'guide-videos', label: 'Guide videos', icon: RiFilmLine, path: '/admin/guide-videos', superAdminOnly: true },
     ],
   },
 

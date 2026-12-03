@@ -116,3 +116,4 @@ import './memberAppRequests.test';
 import './tenantContact.test';
 import './surveyForms.test';
 import './surveyFormGlobalScope.test';
+import './videoGuide.test';
