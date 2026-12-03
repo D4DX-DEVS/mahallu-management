@@ -2,6 +2,8 @@ import {
   FiMenu,
   FiBell,
   FiBookOpen,
+  FiChevronDown,
+  FiPlayCircle,
   FiUser,
   FiLogOut,
   FiSearch,
@@ -23,6 +25,7 @@ import TenantSwitcher from './TenantSwitcher';
 import RoleSwitcher from './RoleSwitcher';
 import CommandPalette from '@/components/ui/CommandPalette';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import Dropdown from '@/components/ui/Dropdown';
 import { useNotificationStore } from '@/store/notificationStore';
 import { ROUTES } from '@/constants/routes';
 import { cn } from '@/utils/cn';
@@ -107,7 +110,10 @@ export default function Header() {
   const isMember = user?.role === 'member';
   /* The user guide is written for the Mahallu admin (same rule as its route). */
   const showGuide = isSuperAdmin || user?.role === 'mahall';
-  const onGuide = location.pathname === ROUTES.GUIDE || location.pathname.startsWith(ROUTES.GUIDE + '/');
+  const onUserGuide = location.pathname === ROUTES.GUIDE || location.pathname.startsWith(ROUTES.GUIDE + '/');
+  const onVideoGuide = location.pathname === ROUTES.VIDEO_GUIDE;
+  const onGuide = onUserGuide || onVideoGuide;
+  const guideItemActive = 'bg-primary/10 font-semibold text-primary';
   return (
     <>
       <CommandPalette isOpen={isCommandPaletteOpen} onClose={closeCommandPalette} />
@@ -149,18 +155,38 @@ export default function Header() {
           {/* The one filled control in the row besides the avatar: the guide has to be findable at a
               glance from any page, not only from the sidebar. Icon-only below lg, like Search. */}
           {showGuide && (
-            <Link
-              to={ROUTES.GUIDE}
-              aria-label="User guide"
-              aria-current={onGuide ? 'page' : undefined}
-              className={cn(
-                'inline-flex h-10 w-10 flex-shrink-0 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:w-auto lg:px-3.5',
-                onGuide && 'ring-2 ring-primary/30 ring-offset-2 ring-offset-background'
-              )}
-            >
-              <FiBookOpen className="h-5 w-5" aria-hidden="true" />
-              <span className="hidden lg:inline">User guide</span>
-            </Link>
+            <Dropdown
+              label="Guides"
+              className="flex-shrink-0"
+              items={[
+                {
+                  label: 'User guide',
+                  icon: <FiBookOpen className="h-4 w-4" />,
+                  onClick: () => navigate(ROUTES.GUIDE),
+                  className: onUserGuide ? guideItemActive : undefined,
+                },
+                {
+                  label: 'Video guide',
+                  icon: <FiPlayCircle className="h-4 w-4" />,
+                  onClick: () => navigate(ROUTES.VIDEO_GUIDE),
+                  className: onVideoGuide ? guideItemActive : undefined,
+                },
+              ]}
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Guides"
+                  className={cn(
+                    'inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:w-auto lg:pl-3.5 lg:pr-2.5',
+                    onGuide && 'ring-2 ring-primary/30 ring-offset-2 ring-offset-background'
+                  )}
+                >
+                  <FiBookOpen className="h-5 w-5" aria-hidden="true" />
+                  <span className="hidden lg:inline">{onVideoGuide ? 'Video guide' : 'User guide'}</span>
+                  <FiChevronDown className="hidden h-4 w-4 lg:block" aria-hidden="true" />
+                </button>
+              }
+            />
           )}
           <div className="hidden md:block">
             <RoleSwitcher />

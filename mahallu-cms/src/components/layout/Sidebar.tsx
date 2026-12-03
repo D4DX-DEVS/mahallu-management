@@ -252,8 +252,11 @@ const ROW =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 const ROW_IDLE = 'text-foreground/80 hover:bg-subtle hover:text-foreground';
 const ROW_ACTIVE = 'bg-primary/10 text-foreground';
+/* The two guides (MenuItem.filled): solid brand green whether or not they are the current page, to match
+   the navbar's guide button. The current one is told apart by its white tile and the edge indicator. */
+const ROW_FILLED = 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90';
 
-type TileTone = 'idle' | 'branch' | 'active';
+type TileTone = 'idle' | 'branch' | 'active' | 'filled' | 'filled-active';
 
 function IconTile({ icon: Icon, tone }: { icon: IconComponent; tone: TileTone }) {
   return (
@@ -263,6 +266,8 @@ function IconTile({ icon: Icon, tone }: { icon: IconComponent; tone: TileTone })
         'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md transition-colors',
         tone === 'active' && 'bg-primary text-primary-foreground shadow-sm',
         tone === 'branch' && 'bg-primary/10 text-primary',
+        tone === 'filled' && 'bg-primary-foreground/15 text-primary-foreground',
+        tone === 'filled-active' && 'bg-primary-foreground text-primary shadow-sm',
         tone === 'idle' && 'bg-subtle text-muted-foreground group-hover:bg-card group-hover:text-foreground group-hover:shadow-sm'
       )}
     >
@@ -519,7 +524,11 @@ function NavEntry({
     const railClass = cn(
       'relative mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      highlighted ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-subtle hover:text-foreground'
+      item.filled
+        ? ROW_FILLED
+        : highlighted
+          ? 'bg-primary/10 text-primary'
+          : 'text-muted-foreground hover:bg-subtle hover:text-foreground'
     );
     const indicator = branchActive && <EdgeIndicator className="-left-4" />;
     if (!hasChildren) {
@@ -575,10 +584,13 @@ function NavEntry({
         to={item.path || '#'}
         onClick={onNavigate}
         aria-current={branchActive ? 'page' : undefined}
-        className={cn(ROW, branchActive ? ROW_ACTIVE : ROW_IDLE)}
+        className={cn(ROW, item.filled ? ROW_FILLED : branchActive ? ROW_ACTIVE : ROW_IDLE)}
       >
         {branchActive && <EdgeIndicator />}
-        <IconTile icon={Icon} tone={branchActive ? 'active' : 'idle'} />
+        <IconTile
+          icon={Icon}
+          tone={item.filled ? (branchActive ? 'filled-active' : 'filled') : branchActive ? 'active' : 'idle'}
+        />
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
       </Link>
     );
