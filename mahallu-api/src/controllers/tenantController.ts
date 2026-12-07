@@ -10,14 +10,20 @@ import { sendFailure } from '../utils/userMessages';
 import { invalidateTenantStatus } from '../services/tenantStatusService';
 import { regexLiteral } from '../utils/queryGuard';
 
+/** Accounts whose password sign-in stops at the OTP step (a family head's never does, see login). */
+const TWO_FACTOR_ON = { twoFactorEnabled: true, role: { $ne: 'member' } };
+
 export const getAllTenants = async (req: AuthRequest, res: Response) => {
   try {
-    const { status, search, type } = req.query;
+    const { status, search, type, twoFactor } = req.query;
     const { page, limit, skip } = getPaginationParams(req);
     const query: any = {};
 
     if (status) query.status = status;
     if (type) query.type = type;
+    if (twoFactor === 'enabled') {
+      query._id = { $in: await User.distinct('tenantId', { ...TWO_FACTOR_ON, tenantId: { $ne: null } }) };
+    }
     if (search) {
       query.$or = [
         { name: { $regex: regexLiteral(search), $options: 'i' } },
@@ -33,15 +39,23 @@ export const getAllTenants = async (req: AuthRequest, res: Response) => {
 
     // Get user counts per tenant
     const tenantIds = tenants.map((t) => t._id);
-    const userCounts = await User.aggregate([
-      { $match: { tenantId: { $in: tenantIds } } },
-      { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+    const [userCounts, twoFactorCounts] = await Promise.all([
+      User.aggregate([
+        { $match: { tenantId: { $in: tenantIds } } },
+        { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: { ...TWO_FACTOR_ON, tenantId: { $in: tenantIds } } },
+        { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+      ]),
     ]);
     const userCountMap = new Map(userCounts.map((uc: any) => [uc._id.toString(), uc.count]));
+    const twoFactorCountMap = new Map(twoFactorCounts.map((uc: any) => [uc._id.toString(), uc.count]));
 
     const tenantsWithCounts = tenants.map((t) => ({
       ...t.toObject(),
       userCount: userCountMap.get(t._id.toString()) || 0,
+      twoFactorCount: twoFactorCountMap.get(t._id.toString()) || 0,
     }));
 
     res.json(createPaginationResponse(tenantsWithCounts, total, page, limit));
@@ -256,6 +270,28 @@ export const suspendTenant = async (req: AuthRequest, res: Response) => {
     invalidateTenantStatus(req.params.id);
 
     res.json({ success: true, data: tenant });
+  } catch (error: any) {
+    sendFailure(res, error, 'We couldn\'t update the Mahallu. Please try again.');
+  }
+};
+
+/**
+ * Super admin override: turn two-factor off for every account of one Mahallu, so a Mahallu whose
+ * OTP cannot be delivered is not locked out. Sessions are left alone, as in the self-service toggle.
+ */
+export const disableTenantTwoFactor = async (req: AuthRequest, res: Response) => {
+  try {
+    const tenant = await Tenant.findById(req.params.id).select('_id');
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: "We couldn't find that Mahallu. It may have been removed." });
+    }
+
+    const result = await User.updateMany(
+      { tenantId: tenant._id, twoFactorEnabled: true },
+      { $set: { twoFactorEnabled: false } }
+    );
+
+    res.json({ success: true, data: { disabled: result.modifiedCount } });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t update the Mahallu. Please try again.');
   }

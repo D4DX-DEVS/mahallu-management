@@ -6,6 +6,7 @@ export const tenantService = {
     status?: string;
     search?: string;
     type?: string;
+    twoFactor?: 'enabled';
     page?: number;
     limit?: number;
   }) => {
@@ -51,6 +52,12 @@ export const tenantService = {
 
   activate: async (id: string) => {
     const response = await api.post<{ success: boolean; data: Tenant }>(`/tenants/${id}/activate`);
+    return response.data.data;
+  },
+
+  /** Super admin: turn two-factor off for every account of the Mahallu. */
+  disableTwoFactor: async (id: string) => {
+    const response = await api.post<{ success: boolean; data: { disabled: number } }>(`/tenants/${id}/two-factor/disable`);
     return response.data.data;
   },
 };
