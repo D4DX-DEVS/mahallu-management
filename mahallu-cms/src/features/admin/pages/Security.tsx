@@ -12,6 +12,10 @@ import ChangePasswordCard from '@/features/auth/components/ChangePasswordCard';
 import SortableTh from '@/components/ui/SortableTh';
 import { useSortableRows } from '@/hooks/useSortableRows';
 
+/* The two-factor code goes out over WhatsApp, which is paused. While this is false the switch is
+   shown only to an account that already has two-factor on, so it can still be switched off. */
+const TWO_FACTOR_OFFERED = false;
+
 /** Task C5 — two-factor switch plus this account's access history. */
 export default function Security() {
   const { user, setUser } = useAuthStore();
@@ -72,14 +76,24 @@ export default function Security() {
     endpoint: (row) => `${row.httpMethod} ${row.endpoint}`,
   });
 
+  const showTwoFactor = TWO_FACTOR_OFFERED || twoFactor;
+
   return (
     <div className="space-y-4">
       <div>
-        <PageHeader title="Security" description="Your password, two-factor login and the access history for your account" />
+        <PageHeader
+          title="Security"
+          description={
+            showTwoFactor
+              ? 'Your password, two-factor login and the access history for your account'
+              : 'Your password and the access history for your account'
+          }
+        />
       </div>
 
       <ChangePasswordCard />
 
+      {showTwoFactor && (
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex gap-3">
@@ -106,6 +120,7 @@ export default function Security() {
         </div>
         {error && <div className="mt-3 text-sm text-red-600">{error}</div>}
       </Card>
+      )}
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

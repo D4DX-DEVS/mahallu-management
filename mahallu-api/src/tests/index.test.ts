@@ -96,6 +96,7 @@ import './supportTickets.test';
 import './tenantIsolation.test';
 import './tenantSettingsSchema.test';
 import './tenantUpdate.test';
+import './tenantTwoFactor.test';
 import './totalsAudit.test';
 import './transactionHelper.test';
 import './transactionMode.test';

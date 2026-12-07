@@ -8,6 +8,7 @@ import {
   getTenantStats,
   suspendTenant,
   activateTenant,
+  disableTenantTwoFactor,
 } from '../controllers/tenantController';
 import { authMiddleware, superAdminOnly } from '../middleware/authMiddleware';
 import { tenantMiddleware } from '../middleware/tenantMiddleware';
@@ -19,7 +20,7 @@ import {
   deleteTenantValidation,
 } from '../validations/tenantValidation';
 import { param } from 'express-validator';
-import { idParam, listQuery } from '../validations/common';
+import { enumQuery, idParam, listQuery } from '../validations/common';
 
 const router = express.Router();
 
@@ -53,6 +54,12 @@ router.use(tenantMiddleware);
  *           type: string
  *         description: Search by name, code, or location
  *       - in: query
+ *         name: twoFactor
+ *         schema:
+ *           type: string
+ *           enum: [enabled]
+ *         description: Only tenants with at least one staff account that has two-factor on
+ *       - in: query
  *         name: page
  *         schema:
  *           type: integer
@@ -81,7 +88,7 @@ router.use(tenantMiddleware);
  *       403:
  *         description: Super admin access required
  */
-router.get('/', listQuery(), validationHandler, superAdminOnly, getAllTenants);
+router.get('/', listQuery(), enumQuery('twoFactor', ['enabled'], 'two-factor filter'), validationHandler, superAdminOnly, getAllTenants);
 
 /**
  * @swagger
@@ -333,6 +340,31 @@ router.post('/:id/suspend', superAdminOnly, [param('id').isMongoId().withMessage
  *         description: Tenant not found
  */
 router.post('/:id/activate', superAdminOnly, [param('id').isMongoId().withMessage('Invalid tenant ID')], validationHandler, activateTenant);
+
+/**
+ * @swagger
+ * /tenants/{id}/two-factor/disable:
+ *   post:
+ *     summary: Turn two-factor off for a tenant
+ *     tags: [Tenants]
+ *     description: Turn two-factor sign-in off for every account of the tenant. **Super Admin only**
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Number of accounts changed
+ *       403:
+ *         description: Super admin access required
+ *       404:
+ *         description: Tenant not found
+ */
+router.post('/:id/two-factor/disable', superAdminOnly, [param('id').isMongoId().withMessage('Invalid tenant ID')], validationHandler, disableTenantTwoFactor);
 
 export default router;
 
