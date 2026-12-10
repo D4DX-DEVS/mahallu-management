@@ -5,6 +5,7 @@ import Counter from '../models/Counter';
 import Family from '../models/Family';
 import Member from '../models/Member';
 import User from '../models/User';
+import Tenant from '../models/Tenant';
 import { CounsellingCase, DisputeCase, InheritanceCase } from '../models/Counselling';
 import { createFamily, bulkImportFamilies } from '../controllers/familyController';
 import { createMember, bulkImportMembers } from '../controllers/memberController';
@@ -46,6 +47,8 @@ const rowsMatching = (rows: any[], filter: any) =>
     const rx = filter.mahallId?.$regex ?? filter.caseNo?.$regex;
     const value = r.mahallId ?? r.caseNo;
     if (rx && !rx.test(value ?? '')) return false;
+    const exact = filter.mahallId ?? filter.caseNo;
+    if (typeof exact === 'string' && value !== exact) return false;
     if (filter.mahallId?.$in && !filter.mahallId.$in.includes(r.mahallId)) return false;
     return true;
   });
@@ -76,10 +79,18 @@ describe('atomic id counters', () => {
       await Promise.resolve();
       const current = counters.get(filter._id);
       if (current === undefined) return null;
+      if (update.$set) {
+        // the numbering engine catching a counter up past numbers already used: only ever forwards
+        if (filter.seq?.$lt !== undefined && !(current < filter.seq.$lt)) return null;
+        counters.set(filter._id, update.$set.seq);
+        return { seq: update.$set.seq };
+      }
       const next = current + update.$inc.seq;
       counters.set(filter._id, next);
       return { seq: next };
     });
+    // No Mahallu here has its own number formats: the defaults (FID12, CNS-0001 ...) apply.
+    stub(Tenant, 'findById', () => ({ select: async () => ({ code: 'T' }) }));
     stub(Counter, 'create', async (doc: any) => {
       await Promise.resolve();
       if (counters.has(doc._id)) throw Object.assign(new Error('E11000'), { code: 11000, keyPattern: { _id: 1 } });
@@ -107,6 +118,7 @@ describe('atomic id counters', () => {
 
     for (const [prefix, model] of [['CNS', CounsellingCase], ['MSL', DisputeCase], ['INH', InheritanceCase]] as const) {
       stub(model, 'find', (filter: any) => chainOf(rowsMatching(cases[prefix], filter)));
+      stub(model, 'exists', async (filter: any) => (rowsMatching(cases[prefix], filter).length ? { _id: oid() } : null));
       stub(model.prototype, 'save', async function (this: any) { return saveInto(cases[prefix], 'caseNo').call(this); });
       stub(model.prototype, 'populate', async function (this: any) { return this; });
     }

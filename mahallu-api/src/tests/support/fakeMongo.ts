@@ -9,7 +9,7 @@ import mongoose from 'mongoose';
  *    operations against MongoDB, so `Promise.all` of N requests is a genuine race;
  *  - filters: equality (ObjectId/string/Date aware, array fields match any element), null = missing, $in $nin $ne $eq $gt $gte $lt $lte
  *    $exists $regex $type, $or;
- *  - updates (incl. updateMany): $set $inc $unset $setOnInsert (a plain object is treated as $set), upsert, new, includeResultMetadata;
+ *  - updates (incl. updateMany): $set $inc $unset (dotted paths too) $setOnInsert (a plain object is treated as $set), upsert, new, includeResultMetadata;
  *  - unique indexes are READ FROM THE REAL SCHEMA (including partialFilterExpression), so a duplicate
  *    raises an E11000-shaped error just as MongoDB would, and a schema change shows up in the tests;
  *  - aggregate supports $match and a $group with $sum / $max / $cond / $eq / $in / $toInt (what the controllers use);
@@ -17,6 +17,30 @@ import mongoose from 'mongoose';
  */
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * `$set` / `$unset` of a dotted path ('settings.numbering.x') writes the nested field, as MongoDB does.
+ * Parents on the way are copied, so a snapshot handed out earlier is never changed underneath its reader.
+ */
+const setPath = (doc: Record<string, any>, path: string, value: any) => {
+  const parts = path.split('.');
+  let node = doc;
+  for (const part of parts.slice(0, -1)) {
+    node[part] = node[part] && typeof node[part] === 'object' ? { ...node[part] } : {};
+    node = node[part];
+  }
+  node[parts[parts.length - 1]] = value;
+};
+const unsetPath = (doc: Record<string, any>, path: string) => {
+  const parts = path.split('.');
+  let node = doc;
+  for (const part of parts.slice(0, -1)) {
+    if (!node[part] || typeof node[part] !== 'object') return;
+    node[part] = { ...node[part] };
+    node = node[part];
+  }
+  delete node[parts[parts.length - 1]];
+};
 
 type Doc = Record<string, any>;
 
@@ -223,9 +247,9 @@ export class FakeStore {
     const hasOp = Object.keys(update).some((k) => k.startsWith('$'));
     const ops = hasOp ? update : { $set: update };
     for (const [op, spec] of Object.entries(ops)) {
-      if (op === '$set') for (const [k, v] of Object.entries(spec as Doc)) { if (v === undefined) delete doc[k]; else doc[k] = v; }
+      if (op === '$set') for (const [k, v] of Object.entries(spec as Doc)) { if (v === undefined) unsetPath(doc, k); else setPath(doc, k, v); }
       else if (op === '$inc') for (const [k, v] of Object.entries(spec as Doc)) doc[k] = (doc[k] || 0) + (v as number);
-      else if (op === '$unset') for (const k of Object.keys(spec as Doc)) delete doc[k];
+      else if (op === '$unset') for (const k of Object.keys(spec as Doc)) unsetPath(doc, k);
       else if (op === '$setOnInsert') { if (inserting) for (const [k, v] of Object.entries(spec as Doc)) if (v !== undefined) doc[k] = v; }
       else throw new Error(`fakeMongo: unsupported update operator ${op}`);
     }

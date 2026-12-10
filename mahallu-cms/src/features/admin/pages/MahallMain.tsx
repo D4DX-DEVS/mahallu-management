@@ -7,6 +7,7 @@ import {
   RiCoinsLine,
   RiDeleteBinLine,
   RiGraduationCapLine,
+  RiHashtag,
   RiInformationLine,
   RiMapPin2Line,
   RiShieldCheckLine,
@@ -20,6 +21,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import { tenantService } from '@/services/tenantService';
 import { CLASSIFICATION_LABELS, TenantClassification } from '@/constants/modules';
 import OptionTagsEditor from '../components/OptionTagsEditor';
+import NumberingSettings from '../components/NumberingSettings';
 import { useAuthStore } from '@/store/authStore';
 import { Tenant } from '@/types/tenant';
 import { formatDate, toTitleCase } from '@/utils/format';
@@ -65,6 +67,7 @@ const SECTIONS = [
   { id: 'varisangya', label: 'Varisangya', icon: RiCoinsLine },
   { id: 'education', label: 'Education options', icon: RiGraduationCapLine },
   { id: 'areas', label: 'Area options', icon: RiMapPin2Line },
+  { id: 'numbering', label: 'Numbering', icon: RiHashtag },
 ] as const;
 
 function SettingsSection({
@@ -520,6 +523,15 @@ export default function MahallMain() {
               noun="area"
               placeholder="e.g. North ward"
             />
+          </SettingsSection>
+
+          {/* ---- Numbering --------------------------------------------- */}
+          <SettingsSection
+            id="numbering"
+            title="Numbering"
+            description="How receipt, voucher, certificate, family and case numbers are written, and where each series continues from. Each format is saved on its own."
+          >
+            <NumberingSettings />
           </SettingsSection>
         </div>
       </div>

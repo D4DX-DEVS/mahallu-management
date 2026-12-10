@@ -306,7 +306,7 @@ async function verifyPaymentCore(
   // Member submissions get their receipt number here (assigned when the admin verifies).
   if (!doc.receiptNo) {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const receiptNo = await allocateReceiptNo(spec.name, Model as any, doc.tenantId);
+      const receiptNo = await allocateReceiptNo(spec.name, doc.tenantId);
       try {
         const withReceipt: any = await Model.findOneAndUpdate(
           { _id: id, receiptNo: { $in: [null, ''] } },
@@ -486,7 +486,7 @@ export const getNextReceiptNumber = async (req: AuthRequest, res: Response) => {
     }
 
     // Informational: not reserved. The saved payment gets the number the counter issues at that moment.
-    const receiptNo = await peekNextReceiptNo(type, (type === 'varisangya' ? Varisangya : Zakat) as any, tenantId);
+    const receiptNo = await peekNextReceiptNo(type, tenantId);
     res.json({ success: true, data: { receiptNo } });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t load the next receipt number right now. Please try again.');
@@ -719,7 +719,7 @@ async function createPayment(spec: KindSpec, req: AuthRequest, res: Response) {
   await ensureWallet(spec, data);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (!suppliedReceipt) data.receiptNo = await allocateReceiptNo(spec.name, Model as any, tenantOid);
+    if (!suppliedReceipt) data.receiptNo = await allocateReceiptNo(spec.name, tenantOid);
     try {
       const payment = await runAtomic(
         async (session, comp) => {

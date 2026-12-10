@@ -286,7 +286,7 @@ describe('[isolated] certificate issue edge cases', () => {
     });
   }
 
-  test('exhausted number attempts (counter behind existing data): 503, nothing uploaded, claim released, retry succeeds past the gap', async () => {
+  test('counter behind existing data: it catches up past the used numbers, nothing is rendered for them, the next free number is issued', async () => {
     const tenant = newId();
     const reg = addReg('nikah', tenant);
     world.counters.store.insert({ _id: `cert:nikah:${YEAR}`, seq: 0 });
@@ -296,15 +296,11 @@ describe('[isolated] certificate issue edge cases', () => {
         pdfKey: `${world.prefix}certificates/other/${n}.pdf`, status: 'valid',
       });
     }
-    await assert.rejects(
-      () => issueCertificate('nikah', String(reg._id), tenant, 'Admin'),
-      (e: any) => e.statusCode === 503
-    );
-    assert.equal(world.storage.puts.length, 0, 'taken numbers are skipped without rendering or uploading');
+    const cert = await issueCertificate('nikah', String(reg._id), tenant, 'Admin');
+    assert.equal(cert.certificateNo, no(6));
+    assert.equal(world.storage.puts.length, 1, 'taken numbers are skipped without rendering or uploading');
     assert.equal(world.claims.store.docs.length, 0);
-    assert.equal(counterSeq(), 5, 'GAP: five numbers were skipped because they already existed');
-    const retry = await issueCertificate('nikah', String(reg._id), tenant, 'Admin');
-    assert.equal(retry.certificateNo, no(6));
+    assert.equal(counterSeq(), 6, 'the counter jumped past the five numbers that already existed');
   });
 
   test('a claim that cannot be released never masks the original error and expires by itself', async () => {

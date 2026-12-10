@@ -3,14 +3,12 @@ import assert from 'node:assert/strict';
 import { Varisangya, Zakat } from '../models/Collectible';
 import { createVarisangya, createZakat, getNextReceiptNumber, verifyVarisangya } from '../controllers/collectibleController';
 import {
-  RECEIPT_START,
-  SAFE_NUMERIC_RECEIPT,
   CLIENT_RECEIPT_PATTERN,
   allocateReceiptNo,
   peekNextReceiptNo,
-  seedReceiptNumber,
   receiptCounterKey,
 } from '../services/receiptNumberService';
+import { patternRegex } from '../utils/numberPattern';
 import { call, oid } from './support/fakeMongo';
 import { makeWorld, World } from './support/collectiblesWorld';
 
@@ -21,6 +19,9 @@ describe('[isolated] receiptNumbers', () => {
 /**
  * Receipt numbers: atomic per-tenant sequence, safe seeding, uniqueness, validated client numbers.
  */
+
+/** Numbering starts after this when a tenant has no numeric receipt yet (unchanged from before). */
+const RECEIPT_START = 14000;
 
 let world: World;
 beforeEach(() => {
@@ -69,15 +70,16 @@ describe('auto numbering', () => {
     world.stores.varisangya.insert({ _id: oid(), ...base, receiptNo: '12345678901234567890' });
     world.stores.varisangya.insert({ _id: oid(), ...base, receiptNo: 'REC-77' });
     world.stores.varisangya.insert({ _id: oid(), ...base, receiptNo: '14200' });
-    assert.equal(await seedReceiptNumber(Varisangya as any, world.ids.tenantA), 14200);
     const reply = await pay();
     assert.equal(reply.status, 201);
     assert.equal(reply.body.data.receiptNo, '14201');
   });
 
   test('only 1-9 digit strings are considered for seeding', () => {
-    for (const ok of ['1', '14001', '999999999', '000123']) assert.ok(SAFE_NUMERIC_RECEIPT.test(ok), ok);
-    for (const bad of ['1000000000', '99999999999', '12a', '', ' 12', '1.5', '-5']) assert.ok(!SAFE_NUMERIC_RECEIPT.test(bad), bad);
+    // the default receipt format is the plain running number, {SEQ}
+    const seedable = patternRegex('{SEQ}', 'never', { date: new Date() });
+    for (const ok of ['1', '14001', '999999999', '000123']) assert.ok(seedable.test(ok), ok);
+    for (const bad of ['1000000000', '99999999999', '12a', '', ' 12', '1.5', '-5']) assert.ok(!seedable.test(bad), bad);
   });
 
   test('a number that is already used is skipped, never reissued', async () => {
@@ -107,7 +109,7 @@ describe('auto numbering', () => {
   });
 
   test('allocateReceiptNo gives out unique numbers under heavy concurrency', async () => {
-    const got = await Promise.all(Array.from({ length: 50 }, () => allocateReceiptNo('zakat', Zakat as any, world.ids.tenantA)));
+    const got = await Promise.all(Array.from({ length: 50 }, () => allocateReceiptNo('zakat', world.ids.tenantA)));
     assert.equal(new Set(got).size, 50);
   });
 });
@@ -127,7 +129,7 @@ describe('the "next number" preview', () => {
     assert.equal((await call(getNextReceiptNumber, { isSuperAdmin: true, user: { role: 'super_admin' }, query: { type: 'varisangya' } })).status, 400);
     assert.equal((await call(getNextReceiptNumber, { ...world.asAdmin(), query: { type: 'other' } })).status, 400);
     assert.equal((await call(getNextReceiptNumber, { user: { role: 'mahall' }, query: { type: 'zakat' } })).status, 403);
-    assert.equal(await peekNextReceiptNo('zakat', Zakat as any, world.ids.tenantA), '14001');
+    assert.equal(await peekNextReceiptNo('zakat', world.ids.tenantA), '14001');
   });
 });
 

@@ -70,6 +70,8 @@ export interface ILedgerItem extends Document {
   categoryId?: mongoose.Types.ObjectId;
   paymentMethod?: string;
   referenceNo?: string;
+  /** Manual entries only: auto-numbered in the Mahallu's ledger voucher format; never set by a client. */
+  voucherNo?: string;
   source?: 'manual' | 'salary' | 'varisangya' | 'zakat' | 'petty_cash' | 'welfare' | 'zakat_distribution';
   sourceId?: mongoose.Types.ObjectId;
   /** The bank account whose balance this entry moved (pinned at posting so a reversal hits the same one). */
@@ -207,6 +209,7 @@ const LedgerItemSchema = new Schema<ILedgerItem>(
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category' },
     paymentMethod: String,
     referenceNo: String,
+    voucherNo: { type: String, trim: true },
     source: {
       type: String,
       enum: ['manual', 'salary', 'varisangya', 'zakat', 'petty_cash', 'welfare', 'zakat_distribution'],
@@ -234,6 +237,11 @@ LedgerItemSchema.index(
 // reverseLedgerEntry looks entries up by (source, sourceId) within a tenant.
 LedgerItemSchema.index({ source: 1, sourceId: 1, tenantId: 1 });
 LedgerItemSchema.index({ tenantId: 1, date: -1 });
+// A manual entry's voucher number is used once per Mahallu. Partial, so older entries never block the build.
+LedgerItemSchema.index(
+  { tenantId: 1, voucherNo: 1 },
+  { unique: true, partialFilterExpression: { voucherNo: { $type: 'string' } } }
+);
 
 // Auto-created ledgers: one per (tenant, institute-or-Mahallu, name, type). Only ledgers flagged
 // `auto` are covered, so a ledger a person creates by hand (and older auto ledgers, which carry no

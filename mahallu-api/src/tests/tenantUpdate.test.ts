@@ -55,6 +55,17 @@ test('a Mahallu admin keeps editing their profile but cannot touch platform-owne
   assert.deepEqual(written.settings.educationOptions, ['a']);
 });
 
+test('number formats cannot be written through a settings save, by anyone: only /api/numbering checks them', async () => {
+  for (const [role, isSuperAdmin] of [['mahall', false], ['super_admin', true]] as const) {
+    const { out, written } = await call(role, {
+      settings: { educationOptions: ['a'], numbering: { varisangya_receipt: { pattern: 'no seq', reset: 'never' } } },
+    }, isSuperAdmin);
+    assert.equal(out.status, 200, role);
+    assert.equal(written.settings.numbering, undefined, role);
+    assert.deepEqual(written.settings.educationOptions, ['a']);
+  }
+});
+
 test('a Super Admin can still change every field', async () => {
   const { written } = await call('super_admin', { status: 'suspended', subscription: { plan: 'pro' } }, true);
   assert.equal(written.status, 'suspended');

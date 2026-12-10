@@ -48,6 +48,12 @@ describe('certificate numbering', () => {
       await Promise.resolve(); // let concurrent callers interleave here...
       const current = counters.get(filter._id); // ...the read-modify-write below has no await: atomic
       if (current === undefined) return null;
+      if (update.$set) {
+        // catching a counter up past numbers already used: only ever forwards
+        if (filter.seq?.$lt !== undefined && !(current < filter.seq.$lt)) return null;
+        counters.set(filter._id, update.$set.seq);
+        return { _id: filter._id, seq: update.$set.seq };
+      }
       const next = current + update.$inc.seq;
       counters.set(filter._id, next);
       return { _id: filter._id, seq: next };

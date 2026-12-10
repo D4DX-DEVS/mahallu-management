@@ -98,6 +98,8 @@ export const createTenant = async (req: AuthRequest, res: Response) => {
 
     // Classification seeds the default module feature set (spec 3); admins can toggle after.
     const settings = { ...(tenantData.settings || {}) };
+    // Number formats are set only through /api/numbering, which checks them.
+    delete settings.numbering;
     if (!settings.features || Object.keys(settings.features).length === 0) {
       settings.features = defaultFeaturesFor(tenantData.classification);
     }
@@ -177,6 +179,13 @@ export const updateTenant = async (req: AuthRequest, res: Response) => {
           features: defaultFeaturesFor(updateData.classification),
         };
       }
+    }
+
+    // Number formats are changed only through /api/numbering, which checks them. A settings save
+    // re-sends the settings it loaded, so its copy of them is ignored and the stored one is kept.
+    if (updateData.settings && typeof updateData.settings === 'object') {
+      const { numbering: _numbering, ...rest } = updateData.settings;
+      updateData.settings = rest;
     }
 
     // If settings is being updated, ensure it's merged correctly

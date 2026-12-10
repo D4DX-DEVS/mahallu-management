@@ -10,15 +10,8 @@ import { regexLiteral } from '../utils/queryGuard';
 import { verifyTenantOwnership, checkTenantOwnership } from '../utils/tenantCheck';
 import { refBelongsToTenant, stripImmutable } from '../utils/sanitizeUpdate';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
-import { createWithSequence, maxNumericSuffix, reserveBlock } from '../utils/idCounter';
+import { createWithNumber, reserveNumbers } from '../services/numberingService';
 import Cluster from '../models/Cluster';
-
-const FAMILY_ID = /^FID(\d+)$/;
-
-/** Counter key for family ids: one sequence per Mahallu. */
-const familyKey = (tenantId: string) => `family:${tenantId}`;
-/** First use of a Mahallu's counter starts after the highest FID already in that Mahallu. */
-const familySeed = (tenantId: string) => () => maxNumericSuffix(Family, { tenantId }, 'mahallId', FAMILY_ID);
 
 /** The Mahallu a new family is written into: the caller's own; only a super admin may name one in the body. */
 const writeTenantOf = (req: AuthRequest): string | undefined => {
@@ -110,18 +103,15 @@ export const createFamily = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ success: false, message: "We couldn't find that cluster in this Mahallu." });
     }
 
-    // Auto-generate mahallId (Family ID) in format FID{number} from the atomic per-Mahallu counter,
-    // so concurrent creates (and deletes) can never be handed the same number. If the database
-    // still reports the id as taken (unique index on tenantId + mahallId), the next number is used.
-    const family = await createWithSequence(
-      familyKey(tenantId),
-      { seed: familySeed(tenantId), field: 'mahallId' },
-      async (n) => {
-        const doc = new Family({ ...stripImmutable(req.body), tenantId, mahallId: `FID${n}` });
-        await doc.save();
-        return doc;
-      }
-    );
+    // Auto-generate mahallId (Family ID) in the Mahallu's family id format (FID{number} by default) from
+    // the atomic per-Mahallu counter, so concurrent creates (and deletes) can never be handed the same
+    // number. If the database still reports the id as taken (unique index on tenantId + mahallId), the
+    // next number is used.
+    const family = await createWithNumber('family_id', tenantId, async (mahallId) => {
+      const doc = new Family({ ...stripImmutable(req.body), tenantId, mahallId });
+      await doc.save();
+      return doc;
+    });
     res.status(201).json({ success: true, data: family });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t save the family. Please try again.');
@@ -259,14 +249,8 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
 
     // Reserve one block of consecutive ids from the atomic counter (after validation, so a rejected
     // file burns no numbers). A block that overlaps an id already in use is discarded for a new one.
-    const first = await reserveBlock(familyKey(tenantId), docs.length, {
-      seed: familySeed(tenantId),
-      taken: async (start, count) => {
-        const ids = Array.from({ length: count }, (_, i) => `FID${start + i}`);
-        return !!(await Family.exists({ tenantId, mahallId: { $in: ids } }));
-      },
-    });
-    docs.forEach((doc, i) => { doc.mahallId = `FID${first + i}`; });
+    const ids = await reserveNumbers('family_id', tenantId, docs.length);
+    docs.forEach((doc, i) => { doc.mahallId = ids[i]; });
 
     const created = await Family.insertMany(docs);
     res.status(201).json({ success: true, data: { imported: created.length } });

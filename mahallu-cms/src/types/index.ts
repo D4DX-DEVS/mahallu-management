@@ -170,6 +170,8 @@ export interface SalaryPayment {
   paymentDate: string;
   paymentMethod: 'cash' | 'bank' | 'upi' | 'cheque';
   referenceNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (Settings > Numbering). */
+  voucherNo?: string;
   status: 'paid' | 'pending' | 'cancelled';
   remarks?: string;
   createdAt: string;

@@ -8,12 +8,13 @@ import Tenant from '../models/Tenant';
 import * as uploadService from './uploadService';
 import { uploadPrivateBuffer } from './uploadService';
 import { UserFacingError } from '../utils/userMessages';
-import { nextSequence, maxNumericSuffix, isDuplicateKeyError } from '../utils/idCounter';
+import { isDuplicateKeyError } from '../utils/idCounter';
+import { NumberingSeriesId, NumberingTenant, allocateNumber } from './numberingService';
 
-const TYPE_PREFIX: Record<CertificateType, string> = {
-  nikah: 'NK',
-  death: 'DT',
-  noc: 'NC',
+const TYPE_SERIES: Record<CertificateType, NumberingSeriesId> = {
+  nikah: 'nikah_certificate',
+  death: 'death_certificate',
+  noc: 'noc_certificate',
 };
 
 const TYPE_TITLE: Record<CertificateType, string> = {
@@ -29,19 +30,24 @@ function verifyUrl(certificateNo: string): string {
 
 /**
  * Certificate numbers are global (the public verify endpoint has no tenant hint and certificateNo
- * carries a GLOBAL unique index), so the sequence is per (type, year) across every Mahallu:
- * NK-2026-0001, NK-2026-0002 ... whichever Mahallu issues them.
+ * carries a GLOBAL unique index). By default the sequence is per (type, year) across every Mahallu:
+ * NK-2026-0001, NK-2026-0002 ... whichever Mahallu issues them. A Mahallu may choose its own format
+ * (Settings > Numbering); such a format must contain the Mahallu code, so it cannot clash with another
+ * Mahallu's numbers, and runs on that Mahallu's own counter.
  *
- * The first time a (type, year) is used the counter is seeded from the highest number already
- * issued with that prefix, by anyone, so numbers issued before the counter existed are never reused.
+ * The first time a counter is used it is seeded from the highest number already issued in that
+ * format, by anyone, so numbers issued before the counter existed are never reused. Numbers already
+ * in use are skipped (services/numberingService.ts).
+ *
+ * Without `tenantId` the default format is used.
  */
-export async function nextCertificateNo(type: CertificateType, now: Date = new Date()): Promise<string> {
-  const year = now.getFullYear();
-  const prefix = `${TYPE_PREFIX[type]}-${year}`;
-  const seq = await nextSequence(`cert:${type}:${year}`, {
-    seed: () => maxNumericSuffix(Certificate, {}, 'certificateNo', new RegExp(`^${prefix}-(\\d{1,9})$`)),
-  });
-  return `${prefix}-${String(seq).padStart(4, '0')}`;
+export async function nextCertificateNo(
+  type: CertificateType,
+  now: Date = new Date(),
+  tenantId?: string,
+  tenant?: NumberingTenant
+): Promise<string> {
+  return allocateNumber(TYPE_SERIES[type], tenantId ?? '', { now, tenant: tenantId ? tenant : null });
 }
 
 interface CertificateContent {
@@ -346,7 +352,7 @@ async function issueAsClaimOwner(
 ): Promise<IssueResult> {
   const [content, tenant] = await Promise.all([
     loadContent(type, registrationId, tenantId),
-    Tenant.findById(tenantId).select('name'),
+    Tenant.findById(tenantId).select('name code settings.numbering'),
   ]);
 
   const issueDate = new Date();
@@ -355,12 +361,10 @@ async function issueAsClaimOwner(
 
   try {
     for (let attempt = 0; attempt < MAX_NUMBER_ATTEMPTS; attempt++) {
-      // The number comes from the atomic counter BEFORE anything is rendered or uploaded.
-      const certificateNo = await nextCertificateNo(type, issueDate);
-
-      // A number that already exists (issued before the counter, or by hand) is skipped for free: no
-      // PDF is rendered and nothing is uploaded for it.
-      if (await Certificate.exists({ certificateNo })) continue;
+      // The number comes from the atomic counter BEFORE anything is rendered or uploaded. A number that
+      // already exists (issued before the counter, or by hand) is skipped there, for free: no PDF is
+      // rendered and nothing is uploaded for it.
+      const certificateNo = await nextCertificateNo(type, issueDate, tenantId, (tenant as any) ?? null);
 
       const doc = new Certificate({
         tenantId,

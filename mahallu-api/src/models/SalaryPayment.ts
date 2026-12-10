@@ -14,6 +14,8 @@ export interface ISalaryPayment extends Document {
   paymentDate: Date;
   paymentMethod: string;
   referenceNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (services/numberingService.ts); never set by a client. */
+  voucherNo?: string;
   status: 'paid' | 'pending' | 'cancelled';
   remarks?: string;
   createdAt: Date;
@@ -88,6 +90,10 @@ const SalaryPaymentSchema = new Schema<ISalaryPayment>(
       type: String,
       trim: true,
     },
+    voucherNo: {
+      type: String,
+      trim: true,
+    },
     status: {
       type: String,
       enum: ['paid', 'pending', 'cancelled'],
@@ -107,6 +113,12 @@ const SalaryPaymentSchema = new Schema<ISalaryPayment>(
 SalaryPaymentSchema.index(
   { instituteId: 1, employeeId: 1, month: 1, year: 1 },
   { unique: true }
+);
+
+// A voucher number is used once per Mahallu. Partial, so rows from before voucher numbers never block the build.
+SalaryPaymentSchema.index(
+  { tenantId: 1, voucherNo: 1 },
+  { unique: true, partialFilterExpression: { voucherNo: { $type: 'string' } } }
 );
 
 export default mongoose.model<ISalaryPayment>('SalaryPayment', SalaryPaymentSchema);
