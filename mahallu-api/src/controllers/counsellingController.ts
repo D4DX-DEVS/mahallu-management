@@ -13,7 +13,7 @@ import { regexLiteral } from '../utils/queryGuard';
 import Member from '../models/Member';
 import { DeathRegistration } from '../models/Registration';
 import { isValidId, MSG } from '../utils/scope';
-import { createWithSequence, maxNumericSuffix } from '../utils/idCounter';
+import { NumberingSeriesId, createWithNumber } from '../services/numberingService';
 
 const tenantScope = (req: AuthRequest): Record<string, any> =>
   req.tenantId ? { tenantId: req.tenantId } : {};
@@ -44,32 +44,25 @@ const linkedRecordsOk = async (
 const NO_MAHALLU = { success: false, message: 'Please select a Mahallu before continuing.' };
 
 /**
- * Create a case with the next case number for this Mahallu and collection.
- * Format: CNS-0001, MSL-0001, INH-0001, etc.
+ * Create a case with the next case number for this Mahallu and collection, in the Mahallu's case
+ * number format (CNS-0001, MSL-0001, INH-0001 by default).
  *
- * The number comes from an atomic per-(Mahallu, prefix) counter (see utils/idCounter), seeded on
- * first use from the highest number already issued, so concurrent creates and deletes can never be
+ * The number comes from an atomic per-(Mahallu, series) counter (see services/numberingService), seeded
+ * on first use from the highest number already issued, so concurrent creates and deletes can never be
  * handed the same number. If the database still reports it as taken (unique index on
  * tenantId + caseNo), the next number is used.
  */
 const createCase = async (
   model: any,
   tenantId: string,
-  prefix: string,
+  series: NumberingSeriesId,
   fields: Record<string, any>
 ): Promise<any> =>
-  createWithSequence(
-    `case:${prefix}:${tenantId}`,
-    {
-      field: 'caseNo',
-      seed: () => maxNumericSuffix(model, { tenantId }, 'caseNo', new RegExp(`^${prefix}-(\\d+)$`)),
-    },
-    async (n) => {
-      const doc = new model({ ...fields, tenantId, caseNo: `${prefix}-${String(n).padStart(4, '0')}` });
-      await doc.save();
-      return doc;
-    }
-  );
+  createWithNumber(series, tenantId, async (caseNo) => {
+    const doc = new model({ ...fields, tenantId, caseNo });
+    await doc.save();
+    return doc;
+  });
 
 // ====== COUNSELLING CASES ======
 
@@ -135,7 +128,7 @@ export const createCounsellingCase = async (req: AuthRequest, res: Response) => 
     if (!req.tenantId) return res.status(400).json(NO_MAHALLU);
     if (!(await linkedRecordsOk(req, res, [[Member, clientMemberId, 'member']]))) return;
 
-    const newCase = await createCase(CounsellingCase, String(req.tenantId), 'CNS', {
+    const newCase = await createCase(CounsellingCase, String(req.tenantId), 'counselling_case', {
       category,
       clientMemberId: clientMemberId || undefined,
       clientName: clientName || undefined,
@@ -286,7 +279,7 @@ export const createDisputeCase = async (req: AuthRequest, res: Response) => {
 
     if (!req.tenantId) return res.status(400).json(NO_MAHALLU);
 
-    const newCase = await createCase(DisputeCase, String(req.tenantId), 'MSL', {
+    const newCase = await createCase(DisputeCase, String(req.tenantId), 'dispute_case', {
       type,
       parties,
       description,
@@ -411,7 +404,7 @@ export const createInheritanceCase = async (req: AuthRequest, res: Response) => 
       [DeathRegistration, deathRegistrationId, 'death registration'],
     ]))) return;
 
-    const newCase = await createCase(InheritanceCase, String(req.tenantId), 'INH', {
+    const newCase = await createCase(InheritanceCase, String(req.tenantId), 'inheritance_case', {
       deceasedMemberId: deceasedMemberId || undefined,
       deceasedName: deceasedName || undefined,
       deathRegistrationId: deathRegistrationId || undefined,

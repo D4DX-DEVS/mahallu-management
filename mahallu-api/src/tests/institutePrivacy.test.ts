@@ -21,6 +21,8 @@ import * as master from '../controllers/masterAccountController';
 import * as salary from '../controllers/salaryController';
 import * as petty from '../controllers/pettyCashController';
 import * as health from '../controllers/healthResourceController';
+import * as numbering from '../services/numberingService';
+import { fakeAllocateNumber } from './support/numbering';
 
 /**
  * Institute privacy and tenant scoping of the finance controllers.
@@ -149,6 +151,7 @@ const stubModel = (Model: any) => {
 // runs in one process (npm test).
 describe('institute privacy', () => {
   before(() => {
+    stub(numbering, 'allocateNumber', fakeAllocateNumber()); // voucher numbers are not what this suite tests
     [
       LedgerItem, Ledger, Category, InstituteAccount, MahalluAccount, MasterWallet, Institute, Employee,
       SalaryPayment, PettyCash, PettyCashTransaction, HealthResource, Member, DevelopmentProject,

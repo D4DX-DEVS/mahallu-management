@@ -841,6 +841,7 @@ describe('sweep of every router module', () => {
     skillTrainingRoutes: ['ADMIN'],
     uploadRoutes: ['ADMIN'],
     reconciliationRoutes: ['ADMIN'],
+    numberingRoutes: ['ADMIN'],
     userRoutes: ['ADMIN'],
     volunteerRoutes: ['ADMIN'],
     zakatDistributionRoutes: ['ADMIN'],

@@ -15,6 +15,7 @@ import { MSG, isValidId, requireScope } from '../utils/scope';
 
 import { sendFailure, UserFacingError } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
+import { allocateNumber } from '../services/numberingService';
 
 const tenantScope = (req: AuthRequest) => {
   if (req.tenantId) return req.tenantId;
@@ -372,6 +373,9 @@ export const createDistribution = async (req: AuthRequest, res: Response) => {
       const existing = await ZakatDistribution.findOne({ tenantId: tenantOid, clientRequestId });
       if (existing) return await respondExisting(existing);
     }
+
+    // Numbered after the repeat check above, so a retried request does not use up a voucher number.
+    data.voucherNo = await allocateNumber('zakat_distribution_voucher', String(tenantOid));
 
     try {
       const distribution = await runAtomic(

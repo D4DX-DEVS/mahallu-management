@@ -22,6 +22,8 @@ export interface PettyCashTransaction {
   description: string;
   categoryId?: string | { _id: string; name?: string };
   receiptNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (Settings > Numbering). */
+  voucherNo?: string;
   date: string;
   createdBy?: string | { _id: string; name?: string };
   createdAt: string;

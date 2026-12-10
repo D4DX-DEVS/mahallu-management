@@ -199,6 +199,7 @@ export default function DistributionsList() {
       width: '10rem',
       render: (v) => DISTRIBUTION_TYPE_OPTIONS.find((o) => o.value === v)?.label || v,
     },
+    { key: 'voucherNo', label: 'Voucher', priority: 'secondary', width: '9rem', render: (v) => v || '—' },
     { key: 'receiptNo', label: 'Receipt', priority: 'secondary', width: '9rem', render: (v) => v || '—' },
     {
       key: 'actions',
@@ -458,6 +459,10 @@ export default function DistributionsList() {
               <p className="text-gray-900 dark:text-gray-100">
                 {viewing.paymentMethod ? toTitleCase(viewing.paymentMethod) : '-'}
               </p>
+            </div>
+            <div>
+              <span className="text-sm text-gray-500 dark:text-gray-400">Voucher No.</span>
+              <p className="font-mono text-gray-900 dark:text-gray-100">{viewing.voucherNo || '-'}</p>
             </div>
             <div>
               <span className="text-sm text-gray-500 dark:text-gray-400">Receipt No.</span>

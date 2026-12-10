@@ -40,6 +40,7 @@ import uploadRoutes from './routes/uploadRoutes';
 import reconciliationRoutes from './routes/reconciliationRoutes';
 import documentRoutes from './routes/documentRoutes';
 import certificateRoutes from './routes/certificateRoutes';
+import numberingRoutes from './routes/numberingRoutes';
 import changeRequestRoutes from './routes/changeRequestRoutes';
 import demoRequestRoutes from './routes/demoRequestRoutes';
 import exportRoutes from './routes/exportRoutes';
@@ -227,6 +228,7 @@ export const createApp = (): express.Express => {
   app.use('/api/reconciliation', reconciliationRoutes); // money flows needing administrator review
   app.use('/api/documents', documentRoutes);
   app.use('/api/certificates', certificateRoutes);
+  app.use('/api/numbering', numberingRoutes); // a Mahallu's receipt / voucher / certificate / id number formats
   app.get('/api/verify/:certificateNo', publicVerifyRateLimiter, verifyCertificate); // public certificate verification
   app.use('/api/change-requests', changeRequestRoutes);
   app.use('/api/demo-requests', demoRequestRoutes); // public landing-page form + super admin inbox

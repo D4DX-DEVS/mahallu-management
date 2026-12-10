@@ -140,6 +140,12 @@ export default function SalaryDetail() {
                 </p>
               </div>
             )}
+            {payment.voucherNo && (
+              <div>
+                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Voucher No.</label>
+                <p className="mt-1 font-mono text-gray-900 dark:text-gray-100">{payment.voucherNo}</p>
+              </div>
+            )}
             {payment.referenceNo && (
               <div>
                 <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Reference No.</label>

@@ -38,6 +38,8 @@ export interface ITenant extends Document {
     features: {
       [key: string]: boolean;
     };
+    /** The Mahallu's own number formats, by series id (services/numberingService.ts). Changed only there. */
+    numbering?: Record<string, { pattern: string; reset: string; updatedAt?: Date; updatedBy?: mongoose.Types.ObjectId }>;
   };
   /** What a member can use to reach the Mahallu; either may be empty. */
   contact?: {
@@ -149,6 +151,7 @@ const TenantSchema = new Schema<ITenant>(
         of: Boolean,
         default: {},
       },
+      numbering: { type: Schema.Types.Mixed },
     },
   },
   {

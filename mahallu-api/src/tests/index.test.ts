@@ -32,6 +32,7 @@ import './credentialManagement.test';
 import './familyHeadLogin.test';
 import './familyHeadMembers.test';
 import './nikahRegistration.test';
+import './numbering.test';
 import './demoRequestReview.test';
 import './development.test';
 import './developmentIndex.test';

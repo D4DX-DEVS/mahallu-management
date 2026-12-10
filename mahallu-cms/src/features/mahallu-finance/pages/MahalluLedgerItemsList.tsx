@@ -130,6 +130,7 @@ export default function MahalluLedgerItemsList() {
     { key: 'type', label: 'Type', sortable: true, width: '8rem', render: (t) => <Badge variant={t === 'income' ? 'success' : 'danger'} className="capitalize">{t}</Badge> },
     { key: 'amount', label: 'Amount', align: 'right', sortable: true, width: '9rem', render: (a) => `₹${(a || 0).toLocaleString('en-IN')}` },
     { key: 'paymentMethod', label: 'Method', sortable: true, priority: 'tertiary', width: '8rem' },
+    { key: 'voucherNo', label: 'Voucher no.', priority: 'tertiary', width: '9rem', render: (v) => v || '—' },
     { key: 'referenceNo', label: 'Reference no.', priority: 'tertiary', width: '9rem', render: (r) => r || '—' },
     { key: 'source', label: 'Source', priority: 'tertiary', width: '8rem', render: (s) => (s ? toTitleCase(s) : 'Manual') },
     {

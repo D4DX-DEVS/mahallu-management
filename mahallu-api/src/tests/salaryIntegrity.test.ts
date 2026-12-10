@@ -6,6 +6,8 @@ import Employee from '../models/Employee';
 import Institute from '../models/Institute';
 import * as ledgerService from '../services/ledgerPostingService';
 import * as salary from '../controllers/salaryController';
+import * as numbering from '../services/numberingService';
+import { fakeAllocateNumber } from './support/numbering';
 
 /**
  * Salary payments and the books.
@@ -63,6 +65,7 @@ const institutes: Record<string, any> = {
 // runs in one process (npm test).
 describe('salary integrity', () => {
   before(() => {
+    stub(numbering, 'allocateNumber', fakeAllocateNumber()); // voucher numbers are not what this suite tests
     stub(console, 'error', () => {}); // the controller logs the failures these tests provoke on purpose
     stub(Employee, 'findById', (id: any) => chain(people[String(id)] || null));
     stub(Institute, 'findById', (id: any) => chain(institutes[String(id)] || null));
@@ -198,11 +201,12 @@ describe('salary integrity', () => {
     });
 
     test('tenantId, institute (for an institute admin) and unknown fields in the body never land', async () => {
-      const out = await create({ tenantId: T_B, instituteId: INST_2, employeeId: EMP_1, hacked: true }, asInstitute);
+      const out = await create({ tenantId: T_B, instituteId: INST_2, employeeId: EMP_1, hacked: true, voucherNo: 'FORGED' }, asInstitute);
       assert.equal(out.status, 201, JSON.stringify(out.body));
       assert.equal(String(payments[0].tenantId), T_A);
       assert.equal(String(payments[0].instituteId), INST_1);
       assert.equal(payments[0].hacked, undefined);
+      assert.match(payments[0].voucherNo, /^salary_voucher-\d+$/, 'the voucher number is the server\'s');
     });
 
     test('an employee can only be paid under their own institute', async () => {

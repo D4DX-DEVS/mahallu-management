@@ -21,6 +21,8 @@ export interface IPettyCashTransaction extends Document {
   description: string;
   categoryId?: mongoose.Types.ObjectId;
   receiptNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (services/numberingService.ts); never set by a client. */
+  voucherNo?: string;
   date: Date;
   createdBy?: mongoose.Types.ObjectId;
   postedToLedger: boolean;
@@ -51,11 +53,18 @@ const PettyCashTransactionSchema = new Schema<IPettyCashTransaction>(
     description: { type: String, required: true, trim: true },
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category' },
     receiptNo: String,
+    voucherNo: { type: String, trim: true },
     date: { type: Date, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     postedToLedger: { type: Boolean, default: false },
   },
   { timestamps: true }
+);
+
+// A voucher number is used once per Mahallu. Partial, so rows from before voucher numbers never block the build.
+PettyCashTransactionSchema.index(
+  { tenantId: 1, voucherNo: 1 },
+  { unique: true, partialFilterExpression: { voucherNo: { $type: 'string' } } }
 );
 
 export const PettyCash = mongoose.model<IPettyCash>('PettyCash', PettyCashSchema);
