@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { FiEdit2, FiArrowLeft, FiCalendar, FiTrash2 } from 'react-icons/fi';
+import { FiEdit2, FiArrowLeft, FiAward, FiCalendar, FiTrash2 } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import TableCard from '@/components/ui/TableCard';
 import Button from '@/components/ui/Button';
@@ -93,10 +93,13 @@ export default function CommitteeDetail() {
     { key: 'phone', label: 'Phone', width: '6.75rem' },
   ];
 
+  // Earlier Mahallu committee terms are edited and deleted only from the Mahallu committee page.
+  const isPastTerm = committee.kind === 'mahallu_past';
+
   return (
     <div className="space-y-4">
       <PageHeader
-        description="Committee Details"
+        description={isPastTerm ? 'Previous Mahallu committee term' : 'Committee Details'}
         title={toTitleCase(committee.name)}
         breadcrumbs={[{ label: 'Committees', path: ROUTES.COMMITTEES.LIST }]}
       />
@@ -106,13 +109,21 @@ export default function CommitteeDetail() {
           <Link to={ROUTES.COMMITTEES.LIST}>
             <Button variant="outline" icon={<FiArrowLeft />} collapseLabel>Back</Button>
           </Link>
-          <Link to={`/committees/${committee.id}/edit`}>
-            <Button icon={<FiEdit2 />} collapseLabel>Edit</Button>
-          </Link>
+          {isPastTerm ? (
+            <Link to={ROUTES.COMMITTEES.MAHALLU}>
+              <Button icon={<FiAward />} collapseLabel>Mahallu committee</Button>
+            </Link>
+          ) : (
+            <Link to={`/committees/${committee.id}/edit`}>
+              <Button icon={<FiEdit2 />} collapseLabel>Edit</Button>
+            </Link>
+          )}
           <Link to={`/committees/${committee.id}/meetings`}>
             <Button variant="outline" icon={<FiCalendar />} collapseLabel>Meetings</Button>
           </Link>
-          <Button variant="danger" onClick={() => setShowDeleteModal(true)} icon={<FiTrash2 />} collapseLabel>Delete</Button>
+          {!isPastTerm && (
+            <Button variant="danger" onClick={() => setShowDeleteModal(true)} icon={<FiTrash2 />} collapseLabel>Delete</Button>
+          )}
         </div>
       </div>
 

@@ -189,15 +189,25 @@ export interface Committee {
   termStartDate?: string;
   termEndDate?: string;
   maxTermYears?: number;
-  /** 'mahallu' is the Mahallu's own governing committee (one per Mahallu). */
-  kind?: 'general' | 'mahallu';
+  /**
+   * 'mahallu' is the Mahallu's current governing committee (one per Mahallu);
+   * 'mahallu_past' is an earlier term of it.
+   */
+  kind?: 'general' | 'mahallu' | 'mahallu_past';
   officeBearers?: CommitteeOfficeBearer[];
+  /** Past Mahallu committee terms only: meetings held during the term. */
+  meetingCount?: number;
   createdAt: string;
 }
 
 export interface CommitteeOfficeBearer {
-  /** Populated member on read; a member id when saving. */
-  member: Member | string;
+  /**
+   * Populated member on read (null once the member is removed); a member id
+   * when saving. A past term may have no member, only memberName.
+   */
+  member?: Member | string | null;
+  /** The name when saved, so past terms still read right. */
+  memberName?: string;
   role: string;
 }
 

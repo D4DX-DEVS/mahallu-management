@@ -8,6 +8,11 @@ import {
   getCommitteeMeetings,
   getMahalluCommittee,
   saveMahalluCommittee,
+  startNewMahalluTerm,
+  getMahalluCommitteeHistory,
+  createPastMahalluCommittee,
+  updatePastMahalluCommittee,
+  deletePastMahalluCommittee,
 } from '../controllers/committeeController';
 import { authMiddleware, requireAdmin } from '../middleware/authMiddleware';
 import { tenantMiddleware, tenantFilter } from '../middleware/tenantMiddleware';
@@ -18,6 +23,10 @@ import {
   getCommitteeValidation,
   deleteCommitteeValidation,
   saveMahalluCommitteeValidation,
+  startNewMahalluTermValidation,
+  savePastMahalluCommitteeValidation,
+  updatePastMahalluCommitteeValidation,
+  deletePastMahalluCommitteeValidation,
 } from '../validations/committeeValidation';
 import { param } from 'express-validator';
 import { idParam, listQuery } from '../validations/common';
@@ -114,6 +123,54 @@ router.get('/', listQuery(), validationHandler, getAllCommittees);
  */
 router.get('/mahallu', getMahalluCommittee);
 router.put('/mahallu', saveMahalluCommitteeValidation, validationHandler, saveMahalluCommittee);
+
+/**
+ * @swagger
+ * /committees/mahallu/new-term:
+ *   post:
+ *     summary: Start a new Mahallu committee term
+ *     tags: [Committees]
+ *     description: |
+ *       The current Mahallu committee becomes a past term (its meetings stay with it) and a new current
+ *       committee is created. Body: `{ termStartDate, termEndDate?, name?, nameMl?, previousTermEndDate?,
+ *       copyOfficeBearers? }`. `previousTermEndDate` defaults to the current term's end date when that is not
+ *       after the new start, else the day before the new start. `copyOfficeBearers` defaults to true.
+ *     security:
+ *       - bearerAuth: []
+ * /committees/mahallu/history:
+ *   get:
+ *     summary: Earlier Mahallu committee terms
+ *     tags: [Committees]
+ *     description: Past terms, newest first, each with `meetingCount`.
+ *     security:
+ *       - bearerAuth: []
+ *   post:
+ *     summary: Add an earlier Mahallu committee by hand
+ *     tags: [Committees]
+ *     description: |
+ *       Body: `{ name?, nameMl?, termStartDate, termEndDate, officeBearers: [{ role, member? , memberName? }] }`.
+ *       Each office bearer needs a member of this Mahallu or a typed name.
+ *     security:
+ *       - bearerAuth: []
+ * /committees/mahallu/history/{id}:
+ *   put:
+ *     summary: Edit an earlier Mahallu committee term
+ *     tags: [Committees]
+ *     description: Same body as adding one.
+ *     security:
+ *       - bearerAuth: []
+ *   delete:
+ *     summary: Delete an earlier Mahallu committee term
+ *     tags: [Committees]
+ *     description: Refused with 409 when the term has meetings on record.
+ *     security:
+ *       - bearerAuth: []
+ */
+router.post('/mahallu/new-term', startNewMahalluTermValidation, validationHandler, startNewMahalluTerm);
+router.get('/mahallu/history', getMahalluCommitteeHistory);
+router.post('/mahallu/history', savePastMahalluCommitteeValidation, validationHandler, createPastMahalluCommittee);
+router.put('/mahallu/history/:id', updatePastMahalluCommitteeValidation, validationHandler, updatePastMahalluCommittee);
+router.delete('/mahallu/history/:id', deletePastMahalluCommitteeValidation, validationHandler, deletePastMahalluCommittee);
 
 /**
  * @swagger

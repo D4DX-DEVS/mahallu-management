@@ -11,10 +11,17 @@ export interface ICommittee extends Document {
   termEndDate?: Date;
   maxTermYears: number;
   status: 'active' | 'inactive';
-  /** 'mahallu' is the Mahallu's own governing committee: at most one per tenant. */
-  kind: 'general' | 'mahallu';
-  /** Office bearers (President, Secretary, ...) of the committee. */
-  officeBearers: Array<{ member: mongoose.Types.ObjectId; role: string }>;
+  /**
+   * 'mahallu' is the Mahallu's current governing committee: at most one per tenant.
+   * 'mahallu_past' is an earlier term of it, kept for reference.
+   */
+  kind: 'general' | 'mahallu' | 'mahallu_past';
+  /**
+   * Office bearers (President, Secretary, ...) of the committee. memberName is the name at the time
+   * of saving, so a past term still reads right after a member is renamed or removed; a past term may
+   * also name someone who was never in the member list (member left empty).
+   */
+  officeBearers: Array<{ member?: mongoose.Types.ObjectId; memberName?: string; role: string }>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -67,13 +74,14 @@ const CommitteeSchema = new Schema<ICommittee>(
     },
     kind: {
       type: String,
-      enum: ['general', 'mahallu'],
+      enum: ['general', 'mahallu', 'mahallu_past'],
       default: 'general',
     },
     officeBearers: [
       {
         _id: false,
-        member: { type: Schema.Types.ObjectId, ref: 'Member', required: true },
+        member: { type: Schema.Types.ObjectId, ref: 'Member' },
+        memberName: { type: String, trim: true, maxlength: 200 },
         role: { type: String, required: true, trim: true, maxlength: 60 },
       },
     ],
@@ -86,7 +94,7 @@ const CommitteeSchema = new Schema<ICommittee>(
 // Hot list queries: status board and the "term expiring" sweep
 CommitteeSchema.index({ tenantId: 1, status: 1 });
 CommitteeSchema.index({ tenantId: 1, termEndDate: 1 });
-// One governing (Mahallu) committee per tenant
+// One current governing (Mahallu) committee per tenant; past terms ('mahallu_past') are not limited
 CommitteeSchema.index({ tenantId: 1, kind: 1 }, { unique: true, partialFilterExpression: { kind: 'mahallu' } });
 
 export default mongoose.model<ICommittee>('Committee', CommitteeSchema);

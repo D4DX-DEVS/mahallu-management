@@ -50,6 +50,40 @@ export const committeeService = {
     return response.data.data;
   },
 
+  /** The current committee becomes a past term and a new term starts. */
+  startNewMahalluTerm: async (data: {
+    name?: string;
+    nameMl?: string;
+    termStartDate: string;
+    termEndDate?: string;
+    previousTermEndDate?: string;
+    copyOfficeBearers: boolean;
+  }) => {
+    const response = await api.post<{ success: boolean; data: Committee }>('/committees/mahallu/new-term', data);
+    return response.data.data;
+  },
+
+  /** Earlier Mahallu committee terms, newest first. */
+  getMahalluHistory: async () => {
+    const response = await api.get<{ success: boolean; data: Committee[] }>('/committees/mahallu/history');
+    return asList(response.data.data);
+  },
+
+  savePastMahallu: async (
+    id: string | null,
+    data: Partial<Omit<Committee, 'officeBearers'>> & { officeBearers: CommitteeOfficeBearer[] }
+  ) => {
+    const response = id
+      ? await api.put<{ success: boolean; data: Committee }>(`/committees/mahallu/history/${id}`, data)
+      : await api.post<{ success: boolean; data: Committee }>('/committees/mahallu/history', data);
+    return response.data.data;
+  },
+
+  deletePastMahallu: async (id: string) => {
+    const response = await api.delete<{ success: boolean; message: string }>(`/committees/mahallu/history/${id}`);
+    return response.data;
+  },
+
   delete: async (id: string) => {
     const response = await api.delete<{ success: boolean; message: string }>(`/committees/${id}`);
     return response.data;
