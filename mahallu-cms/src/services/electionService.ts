@@ -50,6 +50,8 @@ export interface EligibilityStats {
   voters: number;
   voterHeads: number;
   votersWithoutDob: number;
+  /** Voters who can also be elected (they need `slots` candidates other than themselves). */
+  votersWhoAreCandidates: number;
   candidatesAgeUnknown: number;
   votersAgeUnknown: number;
 }

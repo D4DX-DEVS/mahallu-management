@@ -50,7 +50,7 @@ import { exportToCSV } from '@/utils/exportUtils';
 import { toTitleCase } from '@/utils/format';
 import ElectionFormModal from '../components/ElectionFormModal';
 import AddToCommitteeModal from '../components/AddToCommitteeModal';
-import { formatWhen, rulesText, STATUS_LABEL, STATUS_VARIANT, timeLeft } from '../electionUtils';
+import { formatWhen, rulesText, STATUS_LABEL, STATUS_VARIANT, timeLeft, tooFewCandidates } from '../electionUtils';
 
 type Action = 'publish' | 'close' | 'cancel' | 'delete';
 
@@ -375,10 +375,8 @@ export default function ElectionDetail() {
                   {preview.votersWithoutDob} voter{preview.votersWithoutDob === 1 ? ' has' : 's have'} no date of birth on record: add it so they can use the voting link.
                 </li>
               )}
-              {preview.candidates < election.slots && (
-                <li className="text-destructive">
-                  There are {election.slots} slots but only {preview.candidates} members can be elected. Edit the election before publishing.
-                </li>
+              {tooFewCandidates(election.slots, preview) && (
+                <li className="text-destructive">{tooFewCandidates(election.slots, preview)} Edit the election before publishing.</li>
               )}
             </ul>
           ) : (

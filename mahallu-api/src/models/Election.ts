@@ -5,7 +5,7 @@ import { registerIndexMonitor } from '../utils/indexMonitor';
  * Mahallu committee elections.
  *
  * There are no nominations: every member who meets the candidate rules is a candidate, and every member who
- * meets the voter rules may vote once, for up to `slots` candidates (themselves included). Family heads vote
+ * meets the voter rules may vote once, for exactly `slots` candidates (never themselves). Family heads vote
  * in the member app; other members vote on the public link after proving who they are (Family ID, a mobile
  * number registered for the family, and their date of birth).
  *

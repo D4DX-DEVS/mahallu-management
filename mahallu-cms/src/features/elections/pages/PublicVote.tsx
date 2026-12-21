@@ -139,7 +139,7 @@ export default function PublicVote() {
             {step === 'verify' && (
               <Card padding="lg">
                 <p className="mb-1 text-sm text-foreground">
-                  Choose up to <strong>{election!.slots}</strong> member{election!.slots === 1 ? '' : 's'} for the Mahallu committee.
+                  Choose <strong>{election!.slots}</strong> member{election!.slots === 1 ? '' : 's'} for the Mahallu committee.
                 </p>
                 <p className="mb-4 text-xs text-muted-foreground">
                   {timeLeft(election!.endsAt)} · closes {formatWhen(election!.endsAt)}
@@ -189,8 +189,8 @@ export default function PublicVote() {
             {step === 'ballot' && ballot && (
               <Card padding="lg">
                 <p className="mb-4 text-sm text-foreground">
-                  Voting as <strong>{toTitleCase(ballot.voter.name)}</strong>. Choose up to {ballot.slots} member{ballot.slots === 1 ? '' : 's'}; you can choose
-                  yourself too.
+                  Voting as <strong>{toTitleCase(ballot.voter.name)}</strong>. Choose {ballot.slots} member{ballot.slots === 1 ? '' : 's'}, one for every place.
+                  You can't choose yourself.
                 </p>
                 <Ballot candidates={ballot.candidates} families={ballot.families} slots={ballot.slots} onSubmit={vote} />
               </Card>

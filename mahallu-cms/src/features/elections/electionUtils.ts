@@ -1,4 +1,4 @@
-import type { EligibilityRules, ElectionStatus } from '@/services/electionService';
+import type { EligibilityRules, EligibilityStats, ElectionStatus } from '@/services/electionService';
 import type { BadgeProps } from '@/components/ui/Badge';
 
 /* Shared copy for the election pages. */
@@ -43,3 +43,20 @@ export const formatWhen = (value?: string | null) =>
   value
     ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : '—';
+
+/**
+ * Why an election can't be published with these counts, or null. Every voter fills all the slots and never
+ * chooses themselves, so when voters can also stand there must be at least one candidate more than slots.
+ * Mirrors the API's publish check.
+ */
+export function tooFewCandidates(slots: number, stats: Pick<EligibilityStats, 'candidates' | 'votersWhoAreCandidates'>): string | null {
+  if (!Number.isInteger(slots) || slots < 1) return null;
+  if (stats.candidates < slots) {
+    return `Only ${stats.candidates} member${stats.candidates === 1 ? '' : 's'} can be elected, but there are ${slots} slots.`;
+  }
+  const needed = slots + (stats.votersWhoAreCandidates > 0 ? 1 : 0);
+  if (stats.candidates < needed) {
+    return `Voters choose ${slots} member${slots === 1 ? '' : 's'} other than themselves, so at least ${needed} members must be able to stand; only ${stats.candidates} can.`;
+  }
+  return null;
+}
