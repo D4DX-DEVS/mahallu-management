@@ -10,7 +10,6 @@ import {
   saveMahalluCommittee,
   startNewMahalluTerm,
   getMahalluCommitteeHistory,
-  createPastMahalluCommittee,
   updatePastMahalluCommittee,
   deletePastMahalluCommittee,
 } from '../controllers/committeeController';
@@ -24,7 +23,6 @@ import {
   deleteCommitteeValidation,
   saveMahalluCommitteeValidation,
   startNewMahalluTermValidation,
-  savePastMahalluCommitteeValidation,
   updatePastMahalluCommitteeValidation,
   deletePastMahalluCommitteeValidation,
 } from '../validations/committeeValidation';
@@ -109,7 +107,9 @@ router.get('/', listQuery(), validationHandler, getAllCommittees);
  *   get:
  *     summary: Get the Mahallu (governing) committee
  *     tags: [Committees]
- *     description: The tenant's governing committee with its office bearers, or `null` when not set up.
+ *     description: |
+ *       The tenant's governing committee with its office bearers, or `null` when there is none. A committee
+ *       whose term end date has passed is moved to previous committees first, so it then answers `null`.
  *     security:
  *       - bearerAuth: []
  *   put:
@@ -118,6 +118,7 @@ router.get('/', listQuery(), validationHandler, getAllCommittees);
  *     description: |
  *       Body: `{ name?, nameMl?, description?, termStartDate?, termEndDate?, status?,
  *       officeBearers: [{ member, role }] }`. President, Secretary and Treasurer can each be held by one person.
+ *       `termEndDate` can't be in the past (400): an ended term belongs under previous committees.
  *     security:
  *       - bearerAuth: []
  */
@@ -141,22 +142,18 @@ router.put('/mahallu', saveMahalluCommitteeValidation, validationHandler, saveMa
  *   get:
  *     summary: Earlier Mahallu committee terms
  *     tags: [Committees]
- *     description: Past terms, newest first, each with `meetingCount`.
- *     security:
- *       - bearerAuth: []
- *   post:
- *     summary: Add an earlier Mahallu committee by hand
- *     tags: [Committees]
  *     description: |
- *       Body: `{ name?, nameMl?, termStartDate, termEndDate, officeBearers: [{ role, member? , memberName? }] }`.
- *       Each office bearer needs a member of this Mahallu or a typed name.
+ *       Past terms, newest first, each with `meetingCount`. A committee lands here by "Start new term", or by
+ *       itself once its term end date has passed (checked when the committee page loads, and daily).
  *     security:
  *       - bearerAuth: []
  * /committees/mahallu/history/{id}:
  *   put:
  *     summary: Edit an earlier Mahallu committee term
  *     tags: [Committees]
- *     description: Same body as adding one.
+ *     description: |
+ *       Body: `{ name?, nameMl?, termStartDate, termEndDate, officeBearers: [{ role, member? , memberName? }] }`.
+ *       Each office bearer needs a member of this Mahallu or a typed name.
  *     security:
  *       - bearerAuth: []
  *   delete:
@@ -168,7 +165,6 @@ router.put('/mahallu', saveMahalluCommitteeValidation, validationHandler, saveMa
  */
 router.post('/mahallu/new-term', startNewMahalluTermValidation, validationHandler, startNewMahalluTerm);
 router.get('/mahallu/history', getMahalluCommitteeHistory);
-router.post('/mahallu/history', savePastMahalluCommitteeValidation, validationHandler, createPastMahalluCommittee);
 router.put('/mahallu/history/:id', updatePastMahalluCommitteeValidation, validationHandler, updatePastMahalluCommittee);
 router.delete('/mahallu/history/:id', deletePastMahalluCommitteeValidation, validationHandler, deletePastMahalluCommittee);
 

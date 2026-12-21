@@ -5,7 +5,8 @@ import Meeting from '../models/Meeting';
 import Member from '../models/Member';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { getPaginationParams, createPaginationResponse } from '../utils/pagination';
-import { termWarningCutoff } from '../services/committeeTermService';
+import { archiveEndedMahalluCommittees, termWarningCutoff, withCurrentNames } from '../services/committeeTermService';
+import { startOfIstDay } from '../utils/bannerWindow';
 
 import { sendFailure } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
@@ -233,12 +234,23 @@ const prepareOfficeBearers = async (
 
 const toDate = (value: any): Date | null => (value ? new Date(value) : null);
 
-// GET /committees/mahallu — the tenant's governing committee, or null when not set up yet
+/** A current term's end date may be today or later: once it has passed, the committee moves to Previous committees. */
+const endsInThePast = (value: any): boolean => !!value && new Date(value) < startOfIstDay(new Date());
+
+/** Moving an ended committee is housekeeping: a failure must not stop the page from loading. */
+const archiveEnded = (tenantId: any) =>
+  archiveEndedMahalluCommittees(tenantId).catch((err) =>
+    console.error('[CommitteeTerm] moving the ended committee failed:', err?.message || err)
+  );
+
+// GET /committees/mahallu — the tenant's governing committee, or null when there is none (never set up, or
+// its term has ended: an ended committee is moved to Previous committees first)
 export const getMahalluCommittee = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.tenantId) {
       return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
     }
+    await archiveEnded(req.tenantId);
     const committee = await populateBearers(Committee.findOne({ tenantId: req.tenantId, kind: 'mahallu' }));
     res.json({ success: true, data: committee });
   } catch (error: any) {
@@ -255,6 +267,12 @@ export const saveMahalluCommittee = async (req: AuthRequest, res: Response) => {
     const { name, nameMl, description, termStartDate, termEndDate, status } = req.body;
     if (termStartDate && termEndDate && new Date(termEndDate) < new Date(termStartDate)) {
       return res.status(400).json({ success: false, message: 'The term end date must be after the start date.' });
+    }
+    if (endsInThePast(termEndDate)) {
+      return res.status(400).json({
+        success: false,
+        message: 'The term end date has already passed. A committee moves to Previous committees once its term ends, so choose today or a later date.',
+      });
     }
 
     const prepared = await prepareOfficeBearers(req.body.officeBearers, req.tenantId, { allowNameOnly: false });
@@ -312,6 +330,12 @@ export const startNewMahalluTerm = async (req: AuthRequest, res: Response) => {
     if (newEnd && newEnd < newStart) {
       return res.status(400).json({ success: false, message: 'The new term must end after it starts.' });
     }
+    if (endsInThePast(newEnd)) {
+      return res.status(400).json({
+        success: false,
+        message: "The new term's end date has already passed. Choose today or a later date.",
+      });
+    }
 
     // The outgoing term ends on the date given, else on its own end date if that is not after the new
     // start, else the day before the new term starts.
@@ -336,17 +360,7 @@ export const startNewMahalluTerm = async (req: AuthRequest, res: Response) => {
     }
 
     // Record each office bearer's name as it is today, so the past term still reads right later.
-    const bearerIds = current.officeBearers.map((b) => b.member).filter(Boolean);
-    const bearerNames = new Map(
-      (bearerIds.length ? await Member.find({ _id: { $in: bearerIds }, tenantId }).select('name') : []).map(
-        (m: any) => [String(m._id), m.name as string]
-      )
-    );
-    const officeBearers = current.officeBearers.map((b) => ({
-      member: b.member,
-      memberName: (b.member && bearerNames.get(String(b.member))) || b.memberName,
-      role: b.role,
-    }));
+    const officeBearers = await withCurrentNames(current.officeBearers, tenantId);
 
     const copy = copyOfficeBearers !== false;
     const newId = new mongoose.Types.ObjectId();
@@ -420,6 +434,7 @@ export const getMahalluCommitteeHistory = async (req: AuthRequest, res: Response
     if (!req.tenantId) {
       return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
     }
+    await archiveEnded(req.tenantId);
     const terms = await populateBearers(
       Committee.find({ tenantId: req.tenantId, kind: PAST_KIND }).sort({ termEndDate: -1, termStartDate: -1, createdAt: -1 })
     );
@@ -445,32 +460,6 @@ const pastTermFields = (body: any, prepared: { officeBearers: Bearer[]; memberId
   officeBearers: prepared.officeBearers,
   members: prepared.memberIds,
 });
-
-// POST /committees/mahallu/history — record an earlier committee by hand (e.g. from before using the app)
-export const createPastMahalluCommittee = async (req: AuthRequest, res: Response) => {
-  try {
-    if (!req.tenantId) {
-      return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
-    }
-    if (new Date(req.body.termEndDate) < new Date(req.body.termStartDate)) {
-      return res.status(400).json({ success: false, message: 'The term end date must be after the start date.' });
-    }
-    const prepared = await prepareOfficeBearers(req.body.officeBearers, req.tenantId, { allowNameOnly: true });
-    if ('error' in prepared) {
-      return res.status(400).json({ success: false, message: prepared.error });
-    }
-    const created = await Committee.create({
-      ...pastTermFields(req.body, prepared),
-      tenantId: req.tenantId,
-      kind: PAST_KIND,
-      status: 'inactive',
-    });
-    const committee = await populateBearers(Committee.findById(created._id));
-    res.status(201).json({ success: true, data: committee, message: 'Previous committee added' });
-  } catch (error: any) {
-    sendFailure(res, error, "We couldn't add the previous committee. Please try again.");
-  }
-};
 
 // PUT /committees/mahallu/history/:id — correct an earlier term
 export const updatePastMahalluCommittee = async (req: AuthRequest, res: Response) => {

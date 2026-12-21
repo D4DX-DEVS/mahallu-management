@@ -15,7 +15,8 @@ import { fetchAllPages } from '@/services/api';
 import { Committee, Member } from '@/types';
 import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
-import { formatDate, toTitleCase } from '@/utils/format';
+import { toTitleCase } from '@/utils/format';
+import { format } from 'date-fns';
 import OfficeBearerRows from '../components/OfficeBearerRows';
 import { BearerRow, newRow, prepareRows, rowsFromBearers } from '../components/officeBearers';
 import StartNewTermModal from '../components/StartNewTermModal';
@@ -115,6 +116,12 @@ export default function MahalluCommittee() {
       toast.error('The term end date must be after the start date.');
       return;
     }
+    if (termEndDate && termEndDate < format(new Date(), 'yyyy-MM-dd')) {
+      toast.error(
+        'The term end date has already passed. A committee moves to Previous committees once its term ends, so choose today or a later date.'
+      );
+      return;
+    }
     try {
       setSaving(true);
       const result = await committeeService.saveMahallu({
@@ -151,9 +158,6 @@ export default function MahalluCommittee() {
     />
   );
 
-  const savedEnd = toDateInput(saved?.termEndDate);
-  const termOver = !!savedEnd && savedEnd < new Date().toISOString().slice(0, 10);
-
   if (loading) return <PageSkeleton />;
 
   if (loadError) {
@@ -172,21 +176,16 @@ export default function MahalluCommittee() {
       {elected && elected.members.length > 0 && (
         <Alert variant="info">
           {elected.members.length} member{elected.members.length === 1 ? '' : 's'} elected in “{elected.electionTitle}” {elected.members.length === 1 ? 'is' : 'are'}{' '}
-          added under Office bearers. Choose each one's position and save. To keep the outgoing committee on record, use “Start new term”
-          first (without copying its office bearers).
+          added under Office bearers. Choose each one's position and save.
+          {!isNew &&
+            ' To keep the outgoing committee on record, use “Start new term” first (without copying its office bearers).'}
         </Alert>
       )}
 
       {isNew && (
         <Alert variant="info">
-          This Mahallu has no committee set up yet. Fill in the office bearers below and save to create it.
-        </Alert>
-      )}
-
-      {termOver && (
-        <Alert variant="warning">
-          This committee's term ended on {formatDate(savedEnd, 'd MMM yyyy')}. When the new committee is chosen,
-          use “Start new term” to record it. This committee will be kept under Previous committees.
+          There is no current committee. Fill in the new committee and its office bearers below and save. A committee
+          whose term has ended is kept under Previous committees.
         </Alert>
       )}
 
@@ -231,7 +230,7 @@ export default function MahalluCommittee() {
         </div>
       </form>
 
-      {!isNew && <PreviousCommittees memberOptions={memberOptions} refreshKey={historyKey} />}
+      <PreviousCommittees memberOptions={memberOptions} refreshKey={historyKey} />
 
       {saved && (
         <StartNewTermModal

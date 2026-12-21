@@ -110,6 +110,7 @@ import './userSensitiveModules.test';
 import './varisangyaVerification.test';
 import './varisangyaPeriods.test';
 import './elections.test';
+import './mahalluCommitteeTerms.test';
 import './volunteers.test';
 import './walletConsistency.test';
 import './walletList.test';

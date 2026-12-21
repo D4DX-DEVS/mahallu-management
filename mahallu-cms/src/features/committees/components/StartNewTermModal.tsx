@@ -76,6 +76,10 @@ export default function StartNewTermModal({ isOpen, onClose, current, onStarted 
       toast.error('The new term must end after it starts.');
       return;
     }
+    if (termEndDate && termEndDate < format(new Date(), 'yyyy-MM-dd')) {
+      toast.error("The new term's end date has already passed. Choose today or a later date.");
+      return;
+    }
     if (previousEnd && previousEnd > termStartDate) {
       toast.error("The previous committee's term must end on or before the day the new term starts.");
       return;

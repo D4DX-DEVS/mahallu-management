@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FiCalendar, FiChevronDown, FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiCalendar, FiChevronDown, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -78,11 +77,6 @@ export default function PreviousCommittees({ memberOptions, refreshKey }: Previo
       return next;
     });
 
-  const openAdd = () => {
-    setEditing(null);
-    setModalOpen(true);
-  };
-
   const openEdit = (term: Committee) => {
     setEditing(term);
     setModalOpen(true);
@@ -105,16 +99,12 @@ export default function PreviousCommittees({ memberOptions, refreshKey }: Previo
 
   return (
     <Card padding="lg">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Previous committees</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Earlier terms of the Mahallu committee, with their office bearers, kept for reference.
-          </p>
-        </div>
-        <Button type="button" variant="outline" icon={<FiPlus />} onClick={openAdd}>
-          Add previous committee
-        </Button>
+      <div className="mb-4">
+        <h2 className="text-base font-semibold text-foreground">Previous committees</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Earlier terms of the Mahallu committee, with their office bearers, kept for reference. A committee
+          moves here by itself once its term ends.
+        </p>
       </div>
 
       {loading ? (
@@ -127,9 +117,8 @@ export default function PreviousCommittees({ memberOptions, refreshKey }: Previo
         <Alert variant="error">{loadError}</Alert>
       ) : terms.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-          No previous committees yet. When you start a new term, the current committee moves here.
-          <br />
-          You can also add older committees by hand.
+          No previous committees yet. When the current committee's term ends, or you start a new term, it
+          moves here.
         </p>
       ) : (
         <ol className="relative space-y-4">

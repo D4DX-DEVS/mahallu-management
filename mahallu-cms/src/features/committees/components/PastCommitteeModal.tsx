@@ -16,13 +16,13 @@ import { BearerRow, newRow, prepareRows, rowsFromBearers } from './officeBearers
 interface PastCommitteeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** The past term to edit, or null to add an older committee by hand. */
+  /** The past term to edit (null while closed). */
   term: Committee | null;
   memberOptions: SearchableSelectOption[];
   onSaved: () => void;
 }
 
-/** Add an older Mahallu committee by hand, or correct a past term. */
+/** Correct a past Mahallu committee term. */
 export default function PastCommitteeModal({
   isOpen,
   onClose,
@@ -38,20 +38,17 @@ export default function PastCommitteeModal({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setName(term?.name || 'Mahallu Committee');
-    setNameMl(term?.nameMl || '');
-    setTermStartDate(term?.termStartDate?.slice(0, 10) ?? '');
-    setTermEndDate(term?.termEndDate?.slice(0, 10) ?? '');
-    setRows(
-      term
-        ? rowsFromBearers(term.officeBearers)
-        : [newRow('President'), newRow('Secretary'), newRow('Treasurer')]
-    );
+    if (!isOpen || !term) return;
+    setName(term.name || 'Mahallu Committee');
+    setNameMl(term.nameMl || '');
+    setTermStartDate(term.termStartDate?.slice(0, 10) ?? '');
+    setTermEndDate(term.termEndDate?.slice(0, 10) ?? '');
+    setRows(rowsFromBearers(term.officeBearers));
   }, [isOpen, term]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!term) return;
     if (!termStartDate || !termEndDate) {
       toast.error('Please enter when the term started and ended.');
       return;
@@ -67,19 +64,17 @@ export default function PastCommitteeModal({
     }
     try {
       setSaving(true);
-      await committeeService.savePastMahallu(term?.id ?? null, {
+      await committeeService.savePastMahallu(term.id, {
         name: name.trim() || 'Mahallu Committee',
         nameMl: nameMl.trim(),
         termStartDate,
         termEndDate,
         officeBearers: prepared.bearers,
       });
-      toast.success(term ? 'Previous committee saved' : 'Previous committee added');
+      toast.success('Previous committee saved');
       onSaved();
     } catch (err) {
-      toast.error(
-        errorMessage(err, { action: term ? 'save the previous committee' : 'add the previous committee' })
-      );
+      toast.error(errorMessage(err, { action: 'save the previous committee' }));
     } finally {
       setSaving(false);
     }
@@ -91,19 +86,15 @@ export default function PastCommitteeModal({
       onClose={saving ? () => {} : onClose}
       disableBackdropClose
       size="xl"
-      title={term ? 'Edit previous committee' : 'Add a previous committee'}
-      description={
-        term
-          ? 'Correct the details of this earlier term.'
-          : 'Record a committee from before, for example one from before this Mahallu used ZAAD.'
-      }
+      title="Edit previous committee"
+      description="Correct the details of this earlier term."
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button type="submit" form="past-committee" isLoading={saving} loadingText="Saving">
-            {term ? 'Save changes' : 'Add committee'}
+            Save changes
           </Button>
         </>
       }

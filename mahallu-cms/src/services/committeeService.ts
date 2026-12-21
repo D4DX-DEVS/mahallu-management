@@ -69,13 +69,12 @@ export const committeeService = {
     return asList(response.data.data);
   },
 
+  /** Correct an earlier term. Terms land in the history by themselves (term ended, or a new term started). */
   savePastMahallu: async (
-    id: string | null,
+    id: string,
     data: Partial<Omit<Committee, 'officeBearers'>> & { officeBearers: CommitteeOfficeBearer[] }
   ) => {
-    const response = id
-      ? await api.put<{ success: boolean; data: Committee }>(`/committees/mahallu/history/${id}`, data)
-      : await api.post<{ success: boolean; data: Committee }>('/committees/mahallu/history', data);
+    const response = await api.put<{ success: boolean; data: Committee }>(`/committees/mahallu/history/${id}`, data);
     return response.data.data;
   },
 
