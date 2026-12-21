@@ -147,8 +147,9 @@ export default function Modal({
   return createPortal(
     <div
       className={cn(
-        scoped ? 'absolute inset-0' : 'fixed inset-0',
-        'z-50 flex items-end justify-center p-2 animate-fade-in sm:items-center sm:p-4',
+        // Full-screen: above the mobile footer nav (z-50) and menu sheet (z-60), below popovers (z-70+).
+        scoped ? 'absolute inset-0 z-50' : 'fixed inset-0 z-[62]',
+        'flex items-end justify-center p-2 animate-fade-in sm:items-center sm:p-4',
         overlay && 'bg-foreground/30'
       )}
       onMouseDown={(event) => {
