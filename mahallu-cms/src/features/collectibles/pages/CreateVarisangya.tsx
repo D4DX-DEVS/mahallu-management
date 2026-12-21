@@ -18,6 +18,17 @@ import { tenantService } from '@/services/tenantService';
 import { Family, Member } from '@/types';
 import { Tenant } from '@/types/tenant';
 import { downloadInvoicePdf, InvoiceDetails } from '@/utils/invoiceUtils';
+import { varisangyaInvoice } from '../varisangyaInvoice';
+import {
+  COVERAGE_CLASSES,
+  COVERAGE_LABELS,
+  addMonths,
+  coverageOf,
+  monthKeyOfDate,
+  monthsInPeriod,
+  periodError,
+  periodLabel,
+} from '@/utils/varisangyaPeriod';
 import { toast } from '@/store/toastStore';
 import { useAuthStore } from '@/store/authStore';
 import { getTenantId as extractTenantId } from '@/utils/tenantHelper';
@@ -35,6 +46,12 @@ const varisangyaSchema = z.object({
   paymentMethod: z.string().max(200, 'Please keep the payment method to 200 characters or less.').optional(),
   remarks: z.string().max(2000, 'Please keep the remarks to 2000 characters or less.').optional(),
   remarksMl: z.string().max(2000, 'Please keep the remarks to 2000 characters or less.').optional(),
+  // Months this payment pays for ('YYYY-MM'): later months = advance, earlier months = arrears.
+  periodFrom: z.string().optional(),
+  periodTo: z.string().optional(),
+}).superRefine((data, ctx) => {
+  const message = periodError(data.periodFrom, data.periodTo);
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['periodTo'], message });
 });
 
 type VarisangyaFormData = z.infer<typeof varisangyaSchema>;
@@ -71,6 +88,8 @@ export default function CreateVarisangya() {
    * selected, and the amount must not be rewritten by the suggestion logic. */
   const retryPendingRef = useRef(false);
   const submittingRef = useRef(false);
+  /* Until the admin picks months themselves, the months follow the payment date (a regular payment). */
+  const periodTouchedRef = useRef(false);
   const {
     register,
     handleSubmit,
@@ -87,11 +106,34 @@ export default function CreateVarisangya() {
       familyIds: [],
       memberIds: [],
       paymentDate: new Date().toISOString().split('T')[0],
+      periodFrom: monthKeyOfDate(new Date().toISOString().split('T')[0]),
+      periodTo: monthKeyOfDate(new Date().toISOString().split('T')[0]),
     },
   });
 
   const selectedFamilyIds = watch('familyIds') || [];
   const selectedMemberIds = watch('memberIds') || [];
+  const paymentDate = watch('paymentDate');
+  const periodFrom = watch('periodFrom');
+  const periodTo = watch('periodTo');
+  const periodMonths = monthsInPeriod(periodFrom, periodTo);
+  const periodCoverage =
+    periodMonths > 0 && periodFrom && periodTo && paymentDate ? coverageOf(periodFrom, periodTo, paymentDate) : null;
+
+  // A regular payment: the months follow the payment date until the admin chooses months.
+  useEffect(() => {
+    if (periodTouchedRef.current || !paymentDate) return;
+    const month = monthKeyOfDate(paymentDate);
+    setValue('periodFrom', month);
+    setValue('periodTo', month);
+  }, [paymentDate]);
+
+  const setPeriod = (from: string, to: string) => {
+    periodTouchedRef.current = true;
+    setValue('periodFrom', from, { shouldValidate: true });
+    setValue('periodTo', to, { shouldValidate: true });
+  };
+  const paymentMonth = monthKeyOfDate(paymentDate || new Date().toISOString().split('T')[0]);
 
   useEffect(() => {
     fetchTenantData();
@@ -110,7 +152,7 @@ export default function CreateVarisangya() {
       clearErrors('familyIds');
       if (!retryPendingRef.current) setSuggestedAmount();
     }
-  }, [selectedFamilyIds, selectedMemberIds, tenantData, loadingTenant, families, members]);
+  }, [selectedFamilyIds, selectedMemberIds, tenantData, loadingTenant, families, members, periodMonths]);
 
   const fetchTenantData = async () => {
     try {
@@ -163,33 +205,40 @@ export default function CreateVarisangya() {
     }
   };
 
+  const gradeAmount = (grade?: string): number | undefined => {
+    if (!grade) return undefined;
+    const match = tenantData?.settings?.varisangyaGrades?.find(
+      (g) => g.name?.trim().toLowerCase() === grade.trim().toLowerCase()
+    );
+    return match?.amount;
+  };
+
+  /** Monthly varisangya of a family (its grade) or a person (their own varisangya), as the dues page bills it. */
+  const familyMonthly = (family?: Family): number =>
+    gradeAmount(family?.varisangyaGrade) ?? tenantData?.settings?.varisangyaAmount ?? 0;
+  const memberMonthly = (member?: Member): number => {
+    const plan = member?.personalVarisangya;
+    if (plan?.enabled) {
+      if (plan.amount && plan.amount > 0) return plan.amount;
+      const byGrade = gradeAmount(plan.grade);
+      if (byGrade !== undefined) return byGrade;
+    }
+    return tenantData?.settings?.varisangyaAmount || 0;
+  };
+
+  /** Monthly rate of the first selected payer, used to suggest amount = rate x months. */
+  const monthlyRate = (): number => {
+    if (selectedFamilyIds.length > 0) return familyMonthly(families.find((f) => f.id === selectedFamilyIds[0]));
+    if (selectedMemberIds.length > 0) return memberMonthly(members.find((m) => m.id === selectedMemberIds[0]));
+    return 0;
+  };
+
   const setSuggestedAmount = () => {
     if (!tenantData || loadingTenant) return;
     if (!families.length && !members.length) return;
-
-    // Suggest amount based on first selected entity
-    let suggestedAmount = 0;
-
-    // If family is selected, use the first family's grade amount
-    if (selectedFamilyIds.length > 0) {
-      const firstFamily = families.find((f) => f.id === selectedFamilyIds[0]);
-      if (firstFamily?.varisangyaGrade && tenantData.settings?.varisangyaGrades) {
-        const gradeConfig = tenantData.settings.varisangyaGrades.find(
-          (grade) => grade.name === firstFamily.varisangyaGrade
-        );
-        if (gradeConfig) {
-          suggestedAmount = gradeConfig.amount;
-        }
-      }
-    }
-
-    // If no amount found from family, and members are selected, use default member amount
-    if (suggestedAmount === 0 && selectedMemberIds.length > 0) {
-      suggestedAmount = tenantData.settings?.varisangyaAmount || 0;
-    }
-
+    const suggestedAmount = monthlyRate() * Math.max(1, periodMonths);
     if (suggestedAmount > 0) {
-      setValue('amount', suggestedAmount);
+      setValue('amount', Math.round(suggestedAmount * 100) / 100);
     }
   };
 
@@ -226,6 +275,8 @@ export default function CreateVarisangya() {
         paymentMethod: data.paymentMethod,
         remarks: data.remarks,
         remarksMl: data.remarksMl,
+        periodFrom: data.periodFrom || undefined,
+        periodTo: data.periodTo || undefined,
       };
 
       const familyMap = new Map(families.map((f) => [f.id, f]));
@@ -236,14 +287,14 @@ export default function CreateVarisangya() {
           kind: 'family' as const,
           id: familyId,
           name: toTitleCase(familyMap.get(familyId)?.houseName) || 'Unknown family',
-          key: `family:${familyId}|${data.paymentDate}`,
+          key: `family:${familyId}|${data.paymentDate}|${data.periodFrom}|${data.periodTo}`,
           payload: { ...payloadBase, familyId },
         })),
         ...memberIds.map((memberId) => ({
           kind: 'member' as const,
           id: memberId,
           name: toTitleCase(memberMap.get(memberId)?.name) || 'Unknown member',
-          key: `member:${memberId}|${data.paymentDate}`,
+          key: `member:${memberId}|${data.paymentDate}|${data.periodFrom}|${data.periodTo}`,
           payload: { ...payloadBase, memberId },
         })),
       ];
@@ -261,16 +312,16 @@ export default function CreateVarisangya() {
           requestIdsRef.current.delete(item.key);
           const member = entry.memberId ? memberMap.get(entry.memberId as string) : undefined;
           const family = entry.familyId ? familyMap.get(entry.familyId as string) : undefined;
-          invoices.push({
-            title: 'Varisangya Invoice',
-            receiptNo: entry.receiptNo,
-            payerLabel: item.kind === 'member' || member ? 'Member' : 'Family',
-            payerName: toTitleCase(member?.name || family?.houseName) || item.name,
-            amount: entry.amount,
-            paymentDate: entry.paymentDate,
-            paymentMethod: entry.paymentMethod,
-            remarks: entry.remarks,
-          });
+          invoices.push(
+            varisangyaInvoice(
+              entry,
+              {
+                label: item.kind === 'member' || member ? 'Member' : 'Family',
+                name: toTitleCase(member?.name || family?.houseName) || item.name,
+              },
+              { mahalluName: tenantData?.name }
+            )
+          );
         } catch (err: any) {
           logError(`Error creating varisangya for ${item.kind} ${item.id}`, err);
           failed.push({ ...item, message: errorMessage(err, { action: 'save this payment' }) });
@@ -281,16 +332,20 @@ export default function CreateVarisangya() {
 
       if (failed.length === 0) {
         retryPendingRef.current = false;
+        periodTouchedRef.current = false;
         requestIdsRef.current.clear();
         fetchNextReceiptNo();
+        const today = new Date().toISOString().split('T')[0];
         reset({
           familyIds: [],
           memberIds: [],
           amount: undefined as unknown as number,
-          paymentDate: new Date().toISOString().split('T')[0],
+          paymentDate: today,
           paymentMethod: '',
           remarks: '',
           remarksMl: '',
+          periodFrom: monthKeyOfDate(today),
+          periodTo: monthKeyOfDate(today),
         });
         return;
       }
@@ -384,18 +439,10 @@ export default function CreateVarisangya() {
                 <MultiSelect
                   label="Families (Optional)"
                   options={families.map((family) => {
-                    let amountInfo = '';
-                    if (family.varisangyaGrade && tenantData?.settings?.varisangyaGrades) {
-                      const gradeConfig = tenantData.settings.varisangyaGrades.find(
-                        (grade) => grade.name === family.varisangyaGrade
-                      );
-                      if (gradeConfig) {
-                        amountInfo = ` - ₹${gradeConfig.amount}`;
-                      }
-                    }
+                    const monthly = tenantData ? familyMonthly(family) : 0;
                     return {
                       value: family.id,
-                      label: `${toTitleCase(family.houseName)}${amountInfo}`,
+                      label: `${toTitleCase(family.houseName)}${monthly > 0 ? ` - ₹${monthly}/month` : ''}`,
                     };
                   })}
                   value={field.value || []}
@@ -410,24 +457,90 @@ export default function CreateVarisangya() {
             <Controller
               control={control}
               name="memberIds"
-              render={({ field }) => {
-                const memberAmount = tenantData?.settings?.varisangyaAmount || 0;
-                return (
-                  <MultiSelect
-                    label={`Members (Optional)${memberAmount > 0 ? ` - ₹${memberAmount} each` : ''}`}
-                    options={filteredMembers.map((member) => ({
+              render={({ field }) => (
+                <MultiSelect
+                  label="Members - personal varisangya (Optional)"
+                  options={filteredMembers.map((member) => {
+                    const own = member.personalVarisangya?.enabled ? memberMonthly(member) : 0;
+                    return {
                       value: member.id,
-                      label: `${toTitleCase(member.name)} (${toTitleCase(member.familyName)})`,
-                    }))}
-                    value={field.value || []}
-                    onChange={field.onChange}
-                    placeholder="Select members"
-                    showSelectAll
-                    disabled={loadingTenant}
-                  />
-                );
-              }}
+                      label: `${toTitleCase(member.name)} (${toTitleCase(member.familyName)})${own > 0 ? ` - own ₹${own}/month` : ''}`,
+                    };
+                  })}
+                  value={field.value || []}
+                  onChange={field.onChange}
+                  placeholder="Select members"
+                  showSelectAll
+                  disabled={loadingTenant}
+                />
+              )}
             />
+            <div className="md:col-span-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Months this payment is for</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Pick later months for an advance payment, earlier months for arrears.
+                  </p>
+                </div>
+                {periodCoverage && (
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${COVERAGE_CLASSES[periodCoverage]}`}>
+                    {COVERAGE_LABELS[periodCoverage]}
+                  </span>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setPeriod(paymentMonth, paymentMonth)}>
+                  Payment month
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setPeriod(addMonths(paymentMonth, 1), addMonths(paymentMonth, 3))}>
+                  Next 3 months
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setPeriod(paymentMonth, addMonths(paymentMonth, 11))}>
+                  12 months from now
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPeriod(`${paymentMonth.slice(0, 4)}-01`, `${paymentMonth.slice(0, 4)}-12`)}
+                >
+                  Whole year {paymentMonth.slice(0, 4)}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const last = String(Number(paymentMonth.slice(0, 4)) - 1);
+                    setPeriod(`${last}-01`, `${last}-12`);
+                  }}
+                >
+                  Last year {Number(paymentMonth.slice(0, 4)) - 1}
+                </Button>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="From month"
+                  type="month"
+                  value={periodFrom || ''}
+                  onChange={(e) => setPeriod(e.target.value, periodTo || e.target.value)}
+                />
+                <Input
+                  label="To month"
+                  type="month"
+                  value={periodTo || ''}
+                  onChange={(e) => setPeriod(periodFrom || e.target.value, e.target.value)}
+                  error={errors.periodTo?.message}
+                />
+              </div>
+              {periodMonths > 0 && (
+                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                  {periodLabel(periodFrom, periodTo)}
+                  {monthlyRate() > 0 && ` · ₹${monthlyRate().toLocaleString('en-IN')} × ${periodMonths} = ₹${(monthlyRate() * periodMonths).toLocaleString('en-IN')}`}
+                </p>
+              )}
+            </div>
             <Input
               label="Amount (per invoice)"
               type="number"

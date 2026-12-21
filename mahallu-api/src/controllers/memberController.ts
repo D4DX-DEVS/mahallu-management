@@ -51,6 +51,8 @@ const writeTenantOf = (req: AuthRequest): string | undefined => {
  * updates stay partial.
  */
 const normalizeMemberFields = (data: Record<string, any>) => {
+  // A person's own varisangya is set only through /collectibles/personal-plans (validated there).
+  delete data.personalVarisangya;
   if ('relationship' in data && data.relationship !== 'other') {
     data.relationshipOther = '';
   }

@@ -10,6 +10,7 @@ import MemberRequests from '@/features/member-portal/pages/MemberRequests';
 import MemberCertificates from '@/features/member-portal/pages/MemberCertificates';
 import MemberProfile from '@/features/member-portal/pages/MemberProfile';
 import MemberFamily from '@/features/member-portal/pages/MemberFamily';
+import { MemberElectionsList, MemberElectionDetail } from '@/features/member-portal/pages/MemberElections';
 import { route, AppRole } from './routeHelpers';
 
 const memberOnly: { allowedRoles: AppRole[] } = { allowedRoles: ['member'] };
@@ -26,4 +27,6 @@ export const memberRoutes = [
   route(ROUTES.MEMBER.CERTIFICATES, <MemberCertificates />, memberOnly),
   route(ROUTES.MEMBER.PROFILE, <MemberProfile />, memberOnly),
   route(ROUTES.MEMBER.FAMILY, <MemberFamily />, memberOnly),
+  route(ROUTES.MEMBER.ELECTIONS, <MemberElectionsList />, memberOnly),
+  route(ROUTES.MEMBER.ELECTION(':id'), <MemberElectionDetail />, memberOnly),
 ];

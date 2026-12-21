@@ -7,6 +7,7 @@ import Toaster from './components/ui/Toaster';
 import Landing from './features/landing/pages/Landing';
 import Login from './features/auth/pages/Login';
 import VerifyCertificate from './features/certificates/pages/VerifyCertificate';
+import PublicVote from './features/elections/pages/PublicVote';
 import { AppErrorBoundary } from './components/ui/ErrorBoundary';
 import NotFound from './components/ui/NotFound';
 import { ROUTES } from './constants/routes';
@@ -36,6 +37,8 @@ function App() {
           <Route path={ROUTES.LANDING} element={<Landing />} />
           <Route path={ROUTES.LOGIN} element={<Login />} />
           <Route path="/verify/:certificateNo" element={<VerifyCertificate />} />
+          {/* Public election voting link for members without a login (no sign-in, its own API client). */}
+          <Route path="/vote/:code" element={<PublicVote />} />
           {appRoutes}
           {/* No match: say so, instead of leaving an empty document behind. */}
           <Route path="*" element={<NotFound />} />

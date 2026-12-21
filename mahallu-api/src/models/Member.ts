@@ -42,6 +42,17 @@ export interface IMember extends Document {
   isMarriageable?: boolean;
   isVolunteer?: boolean;
   volunteerSkills?: string[];
+  /**
+   * The member's OWN varisangya, paid on top of (not instead of) the family's. Set only through
+   * PUT /collectibles/personal-plans/:memberId; the member create/update routes ignore it.
+   */
+  personalVarisangya?: {
+    enabled: boolean;
+    grade?: string; // a grade name from the Mahallu's settings (or a global grade code)
+    amount?: number; // monthly amount; when set it wins over the grade
+    from?: string; // 'YYYY-MM': the first month that is due
+    updatedAt?: Date;
+  };
   status: 'active' | 'inactive' | 'deleted';
   createdAt: Date;
   updatedAt: Date;
@@ -191,6 +202,19 @@ const MemberSchema = new Schema<IMember>(
     isVolunteer: { type: Boolean, default: false, index: true },
     volunteerSkills: {
       type: [String],
+      default: undefined,
+    },
+    personalVarisangya: {
+      type: new Schema(
+        {
+          enabled: { type: Boolean, default: false },
+          grade: { type: String, trim: true, maxlength: 200 },
+          amount: { type: Number, min: 0 },
+          from: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+          updatedAt: Date,
+        },
+        { _id: false }
+      ),
       default: undefined,
     },
     status: {

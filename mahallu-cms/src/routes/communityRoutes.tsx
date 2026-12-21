@@ -29,6 +29,8 @@ import MeetingsList from '@/features/committees/pages/MeetingsList';
 import CreateMeeting from '@/features/committees/pages/CreateMeeting';
 import MeetingDetail from '@/features/committees/pages/MeetingDetail';
 import MahalluCommittee from '@/features/committees/pages/MahalluCommittee';
+import ElectionsList from '@/features/elections/pages/ElectionsList';
+import ElectionDetail from '@/features/elections/pages/ElectionDetail';
 import AssetsList from '@/features/assets/pages/AssetsList';
 import CreateAsset from '@/features/assets/pages/CreateAsset';
 import EditAsset from '@/features/assets/pages/EditAsset';
@@ -93,6 +95,10 @@ export const communityRoutes = [
   route(ROUTES.COMMITTEES.DETAIL(':id'), <CommitteeDetail />),
   route('/committees/:id/edit', <EditCommittee />),
   route('/committees/:id/meetings', <MeetingsList />),
+
+  // Mahallu committee elections (Mahallu admin; a super admin picks a Mahallu first)
+  route(ROUTES.ELECTIONS.LIST, <ElectionsList />, { allowedRoles: ['super_admin', 'mahall'] }, { label: 'Elections' }),
+  route(ROUTES.ELECTIONS.DETAIL(':id'), <ElectionDetail />, { allowedRoles: ['super_admin', 'mahall'] }),
 
   // Assets
   route(ROUTES.ASSETS.LIST, <AssetsList />),

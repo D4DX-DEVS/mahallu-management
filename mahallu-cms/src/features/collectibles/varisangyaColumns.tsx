@@ -5,6 +5,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import { TableColumn } from '@/types';
 import { Varisangya } from '@/services/collectibleService';
 import { formatDate, toTitleCase } from '@/utils/format';
+import { COVERAGE_CLASSES, COVERAGE_LABELS, periodLabel } from '@/utils/varisangyaPeriod';
 
 interface VarisangyaColumnDeps {
   openEdit: (row: Varisangya) => void;
@@ -68,6 +69,25 @@ export const buildVarisangyaColumns = ({
     sortable: true,
     width: '8.5rem',
     render: (date) => formatDate(date),
+  },
+  {
+    key: 'periodFrom',
+    label: 'For months',
+    sortable: false,
+    width: '9.5rem',
+    render: (_, row) =>
+      row.periodFrom && row.periodTo ? (
+        <div className="space-y-0.5">
+          <div className="text-xs text-foreground">{periodLabel(row.periodFrom, row.periodTo, false)}</div>
+          {row.coverage && row.coverage !== 'regular' && (
+            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${COVERAGE_CLASSES[row.coverage]}`}>
+              {COVERAGE_LABELS[row.coverage]}
+            </span>
+          )}
+        </div>
+      ) : (
+        <span className="text-gray-400">—</span>
+      ),
   },
   { key: 'paymentMethod', label: 'Method', sortable: true, priority: 'secondary', width: '7.5rem' },
   {

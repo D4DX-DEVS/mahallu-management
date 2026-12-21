@@ -65,12 +65,31 @@ export interface VarisangyaRecord {
   receiptNo?: string;
   paymentMethod?: string;
   remarks?: string;
-  status: 'paid';
+  status: 'paid' | 'pending' | 'rejected';
+  /** Months this payment pays for ('YYYY-MM'), and advance / arrears. */
+  periodFrom?: string;
+  periodTo?: string;
+  coverage?: 'regular' | 'advance' | 'arrears' | 'mixed';
+}
+
+/** Where the family / the member's own varisangya stands for the year. */
+export interface VarisangyaStanding {
+  year: number;
+  monthlyAmount: number;
+  monthsDue: number;
+  expectedAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  advanceAmount: number;
+  paidMonths: number;
+  paidThrough: string | null;
 }
 
 export interface MemberVarisangyaResponse {
   memberVarisangya: VarisangyaRecord[];
   familyVarisangya: VarisangyaRecord[];
+  /** null for a member with no personal varisangya (or when it could not be worked out). */
+  dues?: { family: VarisangyaStanding | null; personal: VarisangyaStanding | null };
   summary: {
     memberTotal: number;
     memberCount: number;

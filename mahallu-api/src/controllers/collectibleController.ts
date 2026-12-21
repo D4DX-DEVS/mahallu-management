@@ -41,9 +41,13 @@ import {
 } from '../services/walletService';
 import {
   computeFamilyDues,
+  computeMemberDues,
+  gradeLookupForTenant,
+  personalMonthlyAmount,
   sendVarisangyaReceipt,
   sendZakatReceipt,
 } from '../services/varisangyaNotificationService';
+import { COVERAGES, MONTH_KEY_PATTERN, coverageOf, currentMonthKey, parsePeriod } from '../utils/varisangyaPeriod';
 
 /*
  * Varisangya and zakat collections: how money moves, and what keeps it consistent.
@@ -95,7 +99,7 @@ const VARISANGYA: KindSpec = {
   Model: Varisangya as unknown as mongoose.Model<any>,
   hasWallet: true,
   ledgerName: 'Varisangya Collections',
-  updatable: ['amount', 'paymentDate', 'paymentMethod', 'remarks', 'remarksMl'],
+  updatable: ['amount', 'paymentDate', 'paymentMethod', 'remarks', 'remarksMl', 'periodFrom', 'periodTo'],
   ledgerFields: ['amount', 'paymentDate', 'paymentMethod'],
   notFound: "We couldn't find that varisangya payment. It may have been removed.",
 };
@@ -166,6 +170,7 @@ function parseUpdateChanges(spec: KindSpec, body: any): { changes: Record<string
   const src = body && typeof body === 'object' ? body : {};
   for (const field of spec.updatable) {
     if (src[field] === undefined) continue;
+    if (field === 'periodFrom' || field === 'periodTo') continue; // see applyPeriodChanges (needs the stored payment)
     const value = src[field];
     if (field === 'amount') {
       const amount = parseAmountInRange(value, 0.01);
@@ -185,6 +190,28 @@ function parseUpdateChanges(spec: KindSpec, body: any): { changes: Record<string
     }
   }
   return { changes };
+}
+
+/**
+ * Months covered by a varisangya payment, on update. The coverage (advance / arrears / ...) depends on the
+ * months AND the payment date, so it is recomputed from the stored payment merged with the changes.
+ * Months can be changed, not removed (blank values are ignored). Returns an error message on bad input.
+ */
+function applyPeriodChanges(existing: any, body: any, changes: Record<string, any>): string | null {
+  const src = body && typeof body === 'object' ? body : {};
+  const given = (v: unknown) => v !== undefined && v !== null && v !== '';
+  const touched = given(src.periodFrom) || given(src.periodTo);
+  if (touched) {
+    const parsed = parsePeriod(given(src.periodFrom) ? src.periodFrom : existing.periodFrom, given(src.periodTo) ? src.periodTo : existing.periodTo);
+    if (parsed && 'error' in parsed) return parsed.error;
+    if (parsed) Object.assign(changes, parsed);
+  }
+  const from = changes.periodFrom ?? existing.periodFrom;
+  const to = changes.periodTo ?? existing.periodTo;
+  if (from && to && (touched || changes.paymentDate)) {
+    changes.coverage = coverageOf(from, to, changes.paymentDate ?? existing.paymentDate);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +465,15 @@ function varisangyaFilter(req: AuthRequest, scope: Record<string, any>, res: Res
     query.memberId = memberId;
   }
 
+  // Advance / arrears: `coverage=advance|arrears|mixed|regular`, or `special` for any payment that is not
+  // only for its own month.
+  const coverage = req.query.coverage;
+  if (coverage !== undefined && coverage !== '') {
+    if (coverage === 'special') query.coverage = { $in: ['advance', 'arrears', 'mixed'] };
+    else if (typeof coverage === 'string' && (COVERAGES as readonly string[]).includes(coverage)) query.coverage = coverage;
+    else return (sendBadRequest(res, 'Please choose a valid payment type.'), null);
+  }
+
   // Presence filters: let the DB drop non-matching rows so paging stays correct.
   if (!query.familyId && req.query.hasFamily === 'true') query.familyId = { $ne: null };
   if (!query.memberId && req.query.hasMember === 'true') query.memberId = { $ne: null };
@@ -493,23 +529,49 @@ export const getNextReceiptNumber = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Live dues: expected (grade amount x months elapsed this year) vs paid, per family
+/** The Mahallu a read is for: the caller's own, or the one a super admin picked. */
+const readTenantOf = (req: AuthRequest): string | undefined =>
+  req.tenantId || (req.isSuperAdmin && isValidId(req.query.tenantId) ? (req.query.tenantId as string) : undefined);
+
+const parseYearQuery = (value: unknown): number | undefined | null => {
+  if (value === undefined || value === '') return undefined;
+  const year = Number(value);
+  return Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : null;
+};
+
+/**
+ * Live dues for one calendar year (`year`, default the current one): expected (monthly amount x months
+ * billed so far) vs paid toward that year, per family (`type=family`, default) or per person with their own
+ * varisangya (`type=member`). Advance and arrears payments count toward the months they cover.
+ */
 export const getFamilyDues = async (req: AuthRequest, res: Response) => {
   try {
-    const tenantId = req.tenantId || (req.isSuperAdmin ? (req.query.tenantId as string) : undefined);
+    const tenantId = readTenantOf(req);
     if (!tenantId) {
       return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
     }
+    const year = parseYearQuery(req.query.year);
+    if (year === null) return sendBadRequest(res, 'Please choose a year between 2000 and 2100.');
+    const type = req.query.type === undefined || req.query.type === '' ? 'family' : req.query.type;
+    if (type !== 'family' && type !== 'member') return sendBadRequest(res, 'Please choose family or member dues.');
 
-    let dues = await computeFamilyDues(tenantId);
-
-    const search = (req.query.search as string | undefined)?.trim().toLowerCase();
-    if (search) {
-      dues = dues.filter(
-        (d) =>
-          d.houseName?.toLowerCase().includes(search) ||
-          d.familyHead?.toLowerCase().includes(search)
-      );
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    let dues: Array<FamilyDueRow | MemberDueRow>;
+    if (type === 'member') {
+      const rows = await computeMemberDues(tenantId, { year });
+      dues = search
+        ? rows.filter(
+            (d) =>
+              d.name?.toLowerCase().includes(search) ||
+              d.mahallId?.toLowerCase().includes(search) ||
+              d.familyName?.toLowerCase().includes(search)
+          )
+        : rows;
+    } else {
+      const rows = await computeFamilyDues(tenantId, { year });
+      dues = search
+        ? rows.filter((d) => d.houseName?.toLowerCase().includes(search) || d.familyHead?.toLowerCase().includes(search))
+        : rows;
     }
     if (req.query.onlyPending === 'true') {
       dues = dues.filter((d) => d.dueAmount > 0);
@@ -518,11 +580,15 @@ export const getFamilyDues = async (req: AuthRequest, res: Response) => {
 
     // Summary covers the whole filtered set, so it is computed before paging
     const summary = {
-      totalFamilies: dues.length,
+      year: year ?? Number(currentMonthKey().slice(0, 4)),
+      type,
+      totalFamilies: dues.length, // (persons, for type=member: the name is kept for older clients)
       familiesWithDues: dues.filter((d) => d.dueAmount > 0).length,
-      totalExpected: dues.reduce((s, d) => s + d.expectedAmount, 0),
-      totalPaid: dues.reduce((s, d) => s + d.paidAmount, 0),
-      totalDue: dues.reduce((s, d) => s + d.dueAmount, 0),
+      totalExpected: round2(dues.reduce((s, d) => s + d.expectedAmount, 0)),
+      totalPaid: round2(dues.reduce((s, d) => s + d.paidAmount, 0)),
+      totalDue: round2(dues.reduce((s, d) => s + d.dueAmount, 0)),
+      totalAdvance: round2(dues.reduce((s, d) => s + d.advanceAmount, 0)),
+      withAdvance: dues.filter((d) => d.advanceAmount > 0).length,
     };
 
     // ponytail: dues are computed in memory, so paging is a slice, not a DB skip/limit
@@ -538,7 +604,133 @@ export const getFamilyDues = async (req: AuthRequest, res: Response) => {
       pagination: { page, limit, total, totalPages },
     });
   } catch (error: any) {
-    sendFailure(res, error, 'We couldn\'t load the family dues right now. Please try again.');
+    sendFailure(res, error, 'We couldn\'t load the dues right now. Please try again.');
+  }
+};
+
+type FamilyDueRow = Awaited<ReturnType<typeof computeFamilyDues>>[number];
+type MemberDueRow = Awaited<ReturnType<typeof computeMemberDues>>[number];
+
+// ---------------------------------------------------------------------------
+// Personal varisangya: a member's own varisangya, on top of the family's
+// ---------------------------------------------------------------------------
+
+const PLAN_FIELDS = 'name nameMl mahallId familyId familyName phone isFamilyHead personalVarisangya status isDead';
+
+const planView = (m: any, lookup: (grade?: string) => number | undefined) => ({
+  memberId: String(m._id),
+  name: m.name,
+  nameMl: m.nameMl,
+  mahallId: m.mahallId,
+  familyId: m.familyId?._id ? String(m.familyId._id) : m.familyId ? String(m.familyId) : undefined,
+  familyName: m.familyId?.houseName || m.familyName,
+  phone: m.phone,
+  isFamilyHead: m.isFamilyHead === true,
+  grade: m.personalVarisangya?.grade,
+  amount: m.personalVarisangya?.amount,
+  from: m.personalVarisangya?.from,
+  monthlyAmount: personalMonthlyAmount(m.personalVarisangya, lookup),
+  updatedAt: m.personalVarisangya?.updatedAt,
+  active: m.status === 'active' && m.isDead !== true,
+});
+
+/** GET /collectibles/personal-plans: persons with their own varisangya (search, page, limit). */
+export const listPersonalPlans = async (req: AuthRequest, res: Response) => {
+  try {
+    const tenantId = readTenantOf(req);
+    if (!tenantId) return sendBadRequest(res, MSG.noTenant);
+    const { page, limit, skip } = getPaginationParams(req);
+
+    const query: Record<string, any> = { tenantId, 'personalVarisangya.enabled': true, status: { $ne: 'deleted' } };
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (search) {
+      const re = new RegExp(regexLiteral(search.slice(0, 100)), 'i');
+      query.$or = [{ name: re }, { mahallId: re }, { familyName: re }, { phone: re }];
+    }
+
+    const [members, total, lookup] = await Promise.all([
+      Member.find(query).select(PLAN_FIELDS).populate('familyId', 'houseName').sort({ name: 1, _id: 1 }).skip(skip).limit(limit).lean(),
+      Member.countDocuments(query),
+      gradeLookupForTenant(tenantId),
+    ]);
+    res.json(createPaginationResponse(members.map((m: any) => planView(m, lookup)), total, page, limit));
+  } catch (error: any) {
+    sendFailure(res, error, 'We couldn\'t load the personal varisangya list right now. Please try again.');
+  }
+};
+
+/**
+ * PUT /collectibles/personal-plans/:memberId  { grade?, amount?, from }
+ * Sets up (or changes) a person's own monthly varisangya. A custom `amount` wins over `grade`; one of them is
+ * required. `from` ('YYYY-MM') is the first month that is due; earlier months never are.
+ */
+export const savePersonalPlan = async (req: AuthRequest, res: Response) => {
+  try {
+    const ctx = writeContext(req, res);
+    if (!ctx) return;
+    const { caller, tenantId } = ctx;
+    if (!isValidId(req.params.memberId)) return sendBadRequest(res, MSG.badId);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    const grade = typeof body.grade === 'string' ? body.grade.trim().slice(0, 200) : '';
+    let amount: number | undefined;
+    if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
+      const parsed = parseAmountInRange(body.amount, 0.01);
+      if (parsed === null) return sendBadRequest(res, AMOUNT_MESSAGE);
+      amount = parsed;
+    }
+    if (!grade && amount === undefined) {
+      return sendBadRequest(res, 'Please choose a varisangya grade or enter a monthly amount.');
+    }
+    const from = typeof body.from === 'string' && body.from ? body.from : currentMonthKey();
+    if (!MONTH_KEY_PATTERN.test(from)) return sendBadRequest(res, 'Please choose a valid first month (YYYY-MM).');
+
+    const member: any = await Member.findOne({ _id: req.params.memberId, ...(caller.isSuperAdmin && !caller.tenantId ? {} : { tenantId }) })
+      .select(PLAN_FIELDS + ' tenantId')
+      .lean();
+    if (!member) return res.status(404).json({ success: false, message: "We couldn't find that member. They may have been removed." });
+    if (String(member.tenantId) !== String(tenantId)) return sendForeignRef(res);
+    if (member.status === 'deleted' || member.isDead === true) {
+      return sendBadRequest(res, "A personal varisangya can't be set up for a member who has passed away or was removed.");
+    }
+
+    const lookup = await gradeLookupForTenant(tenantId);
+    if (amount === undefined && lookup(grade) === undefined) {
+      return sendBadRequest(res, 'That varisangya grade is not set up for this Mahallu. Please choose another grade or enter an amount.');
+    }
+
+    const plan: Record<string, any> = { enabled: true, from, updatedAt: new Date() };
+    if (grade) plan.grade = grade;
+    if (amount !== undefined) plan.amount = amount;
+    const updated: any = await Member.findOneAndUpdate(
+      { _id: member._id, tenantId: member.tenantId },
+      { $set: { personalVarisangya: plan } },
+      { new: true, runValidators: true }
+    )
+      .select(PLAN_FIELDS)
+      .populate('familyId', 'houseName')
+      .lean();
+    res.json({ success: true, data: planView(updated || { ...member, personalVarisangya: plan }, lookup) });
+  } catch (error: any) {
+    sendFailure(res, error, 'We couldn\'t save the personal varisangya. Please try again.');
+  }
+};
+
+/** DELETE /collectibles/personal-plans/:memberId: stops the person's own varisangya. Payments stay. */
+export const removePersonalPlan = async (req: AuthRequest, res: Response) => {
+  try {
+    const ctx = writeContext(req, res);
+    if (!ctx) return;
+    if (!isValidId(req.params.memberId)) return sendBadRequest(res, MSG.badId);
+    const updated = await Member.findOneAndUpdate(
+      { _id: req.params.memberId, tenantId: ctx.tenantId },
+      { $unset: { personalVarisangya: 1 } },
+      { new: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ success: false, message: "We couldn't find that member. They may have been removed." });
+    res.json({ success: true, message: 'Personal varisangya stopped. Payments already recorded are kept.' });
+  } catch (error: any) {
+    sendFailure(res, error, 'We couldn\'t stop the personal varisangya. Please try again.');
   }
 };
 
@@ -665,6 +857,13 @@ async function createPayment(spec: KindSpec, req: AuthRequest, res: Response) {
 
   let ownerIds: Array<string | undefined>;
   if (spec.name === 'varisangya') {
+    // Months this payment pays for (optional: without them it counts toward its payment date's year).
+    const period = parsePeriod(body.periodFrom, body.periodTo);
+    if (period && 'error' in period) return sendBadRequest(res, period.error);
+    if (period) {
+      Object.assign(data, period);
+      data.coverage = coverageOf(period.periodFrom, period.periodTo, paymentDate);
+    }
     for (const field of ['familyId', 'memberId'] as const) {
       if (body[field] !== undefined && body[field] !== null && body[field] !== '') {
         if (!isValidId(body[field])) return sendBadRequest(res, MSG.badId);
@@ -914,6 +1113,11 @@ async function updatePayment(spec: KindSpec, req: AuthRequest, res: Response) {
 
   const respondWith = async (docId: mongoose.Types.ObjectId) =>
     res.json({ success: true, data: await populateFor(spec, Model.findById(docId)) });
+
+  if (spec.name === 'varisangya') {
+    const periodError = applyPeriodChanges(existing, req.body, changes);
+    if (periodError) return sendBadRequest(res, periodError);
+  }
 
   if (Object.keys(changes).length === 0) return respondWith(id);
 

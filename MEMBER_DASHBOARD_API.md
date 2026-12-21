@@ -42,6 +42,11 @@
     - 12.3 NOC — Admin CRUD
     - NOC Full Lifecycle Summary
     - Admin Access Levels
+13. [Elections](#13-elections)
+    - 13.1 GET `/member-user/elections`
+    - 13.2 GET `/member-user/elections/:id`
+    - 13.3 POST `/member-user/elections/:id/vote`
+    - 13.4 Public voting link (`/election-vote/:code`)
 
 ---
 
@@ -513,6 +518,24 @@ GET /api/member-user/varisangya?year=2026
 }
 ```
 
+#### Months covered, advance and arrears, dues
+
+Every payment may carry the months it pays for: `periodFrom` / `periodTo` (`YYYY-MM`, IST), `periodMonths`, and
+`coverage`: `regular` (the payment month), `advance` (months after it), `arrears` (months before it) or `mixed`.
+Older payments have none of these: they count for the month they were paid in.
+
+The response also has `data.dues` for the year asked (default: this year), `null` where it doesn't apply:
+
+```json
+"dues": {
+  "family":   { "year": 2026, "varisangyaGrade": "A", "monthlyAmount": 100, "monthsDue": 12, "expectedAmount": 1200,
+                "paidAmount": 1500, "dueAmount": 0, "advanceAmount": 300, "paidMonths": 15, "paidThrough": "2027-03" },
+  "personal": null
+}
+```
+
+`personal` is the member's own varisangya, when the Mahallu admin set one up for them (on top of the family's).
+
 ---
 
 ### 4.3 POST `/api/member-user/payments/varisangya`
@@ -547,8 +570,12 @@ Content-Type: application/json
 | `paymentMethod` | string | No       | e.g. `cash`, `bank_transfer`, `online` |
 | `receiptNo`     | string | No       | Receipt number                       |
 | `remarks`       | string | No       | Additional remarks                   |
+| `payFor`        | string | No       | `family` (default) or `personal`: the member's own varisangya. `personal` needs a plan set up by the admin, else 400 |
+| `periodFrom`    | string | No       | First month paid for, `YYYY-MM`. Give both or neither |
+| `periodTo`      | string | No       | Last month paid for, `YYYY-MM` (at most 60 months). Months after the payment month are an advance, months before it arrears |
 
-> `tenantId`, `memberId`, `familyId` are auto-filled from the authenticated member session.
+> `tenantId`, `memberId`, `familyId` are auto-filled from the authenticated member session. A `personal` payment
+> carries no `familyId`, so it counts toward the member's own dues, not the family's.
 
 #### Success Response `201`
 
@@ -2198,6 +2225,111 @@ Member sees linked data  →  GET /member-user/registrations?type=noc
 
 ---
 
+## 13. Elections
+
+Mahallu committee elections, set up and published by the Mahallu admin. There are **no nominations**: every member
+who meets the admin's candidate rules (age, gender) is on the ballot, and every member who meets the voter rules may
+vote, for **1 to `slots`** members, themselves included. One vote per member; it can't be changed. Results are only in
+the admin pages.
+
+Family heads vote in the app (13.1 to 13.3). Other family members, who have no login, vote through the public link
+(13.4). The app should show family heads the link (`voteUrl`, or `publicCode`) so they can share it.
+
+### 13.1 GET `/api/member-user/elections`
+
+Published and closed elections of the member's Mahallu, open ones first.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "6760a1b2c3d4e5f6a7b8c9d0",
+      "title": "Mahallu committee election 2027",
+      "titleMl": "",
+      "description": "Choose up to 11 members.",
+      "slots": 11,
+      "endsAt": "2027-01-10T12:30:00.000Z",
+      "status": "published",
+      "eligible": true,
+      "hasVoted": false,
+      "canVote": true,
+      "candidateCount": 214,
+      "publicCode": "k7m2p9xq4t",
+      "voteUrl": "https://app.example.com/vote/k7m2p9xq4t"
+    }
+  ]
+}
+```
+
+`status`: `published` = voting open, `closed` = voting over (also once `endsAt` has passed). `voteUrl` is only
+present when the server has `PUBLIC_WEB_URL` set; otherwise build it as `<CMS address>/vote/<publicCode>`.
+
+### 13.2 GET `/api/member-user/elections/:id`
+
+The election, the member's voting state, and the ballot (when they can vote or have voted).
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "6760a1b2c3d4e5f6a7b8c9d0",
+    "title": "Mahallu committee election 2027",
+    "slots": 11,
+    "endsAt": "2027-01-10T12:30:00.000Z",
+    "status": "published",
+    "eligible": true,
+    "hasVoted": false,
+    "myChoices": [],
+    "canVote": true,
+    "candidateCount": 214,
+    "publicCode": "k7m2p9xq4t",
+    "candidates": [
+      { "id": "65f1...", "name": "Abdul Rahman", "nameMl": "", "memberCode": "M-0012", "familyId": "65f0...",
+        "familyName": "Puthiyapura", "familyCode": "F-0004", "gender": "male", "age": 47 }
+    ],
+    "families": [ { "id": "65f0...", "name": "Puthiyapura", "code": "F-0004" } ]
+  }
+}
+```
+
+Build the ballot as a checkbox list over `candidates`, with a search (name, member code, family) and a family
+filter from `families`. Allow at most `slots` ticks and at least one.
+
+### 13.3 POST `/api/member-user/elections/:id/vote`
+
+```json
+{ "candidateIds": ["65f1...", "65f2..."] }
+```
+
+| Status | Meaning |
+|--------|---------|
+| 201 | Vote recorded: `{ "data": { "votedAt": "...", "choices": ["65f1...", "65f2..."] } }` |
+| 400 | No choice, more than `slots`, a member twice, or someone not on the ballot |
+| 403 | The member is not on the voter list (for example under the minimum age) |
+| 409 | Already voted, or voting has closed |
+
+### 13.4 Public voting link (no login)
+
+Opened in the browser at `<CMS address>/vote/<publicCode>`. The API never answers 401 here.
+
+| Method | Endpoint | Body | Answer |
+|--------|----------|------|--------|
+| GET  | `/api/election-vote/:code` | – | `title`, `mahalluName`, `slots`, `endsAt`, `status` (`published` / `closed` / `cancelled`) |
+| POST | `/api/election-vote/:code/verify` | `familyId`, `phone`, `dateOfBirth` (`YYYY-MM-DD`), optional `memberId` | `{ ballotToken, expiresInSeconds, voter: { name, memberCode } }` |
+| POST | `/api/election-vote/:code/ballot` | `ballotToken` | candidates and families, as in 13.2 |
+| POST | `/api/election-vote/:code/vote` | `ballotToken`, `candidateIds` | as in 13.3 |
+
+Verify: the Family ID (any letter case), a mobile number registered for the family (the member's own, the
+family's contact number or another family member's), and the member's date of birth. Members with no date of birth
+on record can't use the link: the admin must add it. Details that don't match get one message (400), whatever was
+wrong. When two family members share the date of birth (twins) the answer is `{ needsChoice: true, choices: [{ memberId,
+name }] }`: send the same details again with `memberId`. 403 = not on the voter list; 409 = already voted or closed;
+429 = too many tries (10 per family per 15 minutes). The ballot token lasts 30 minutes; an expired one answers 403
+with `expired: true`.
+
+---
+
 ## Quick Reference — All Member Portal Endpoints
 
 | Method | Endpoint                                           | Description                          |
@@ -2222,6 +2354,9 @@ Member sees linked data  →  GET /member-user/registrations?type=noc
 | GET    | `/api/member-user/programs`                        | View community programs              |
 | GET    | `/api/member-user/feeds`                           | View community feeds                 |
 | GET    | `/api/member-user/family-members`                  | Get family members list              |
+| GET    | `/api/member-user/elections`                       | Elections of my Mahallu              |
+| GET    | `/api/member-user/elections/:id`                   | Election with ballot                 |
+| POST   | `/api/member-user/elections/:id/vote`              | Vote (1 to slots members)            |
 
 ---
 

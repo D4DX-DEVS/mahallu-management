@@ -47,6 +47,7 @@ import {
   RiUserFollowLine,
   RiGroupLine,
   RiUserStarLine,
+  RiCheckboxMultipleLine,
 } from 'react-icons/ri';
 import type { ModuleKey, SensitiveModuleKey } from './modules';
 
@@ -186,6 +187,13 @@ export const menuItems: MenuItem[] = [
         allowedRoles: ['member'],
       },
       {
+        id: 'member-elections',
+        label: 'Elections',
+        icon: RiCheckboxMultipleLine,
+        path: '/member/elections',
+        allowedRoles: ['member'],
+      },
+      {
         id: 'member-requests',
         label: 'Requests',
         icon: RiClipboardLine,
@@ -302,6 +310,14 @@ export const menuItems: MenuItem[] = [
         label: 'Mahallu committee',
         icon: RiUserStarLine,
         path: '/committees/mahallu',
+        allowedRoles: ADMIN_ROLES,
+        moduleKey: 'committees',
+      },
+      {
+        id: 'elections',
+        label: 'Elections',
+        icon: RiCheckboxMultipleLine,
+        path: '/elections',
         allowedRoles: ADMIN_ROLES,
         moduleKey: 'committees',
       },

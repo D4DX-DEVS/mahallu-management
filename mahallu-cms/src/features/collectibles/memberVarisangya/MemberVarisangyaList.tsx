@@ -22,6 +22,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { formatDate, toTitleCase } from '@/utils/format';
 import { ROUTES } from '@/constants/routes';
 import { exportToCSV, exportToJSON } from '@/utils/exportUtils';
+import { periodFields } from '../varisangyaInvoice';
 import { exportInvoicesToPdf, InvoiceDetails } from '@/utils/invoiceUtils';
 import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
@@ -152,6 +153,7 @@ export default function MemberVarisangyaList() {
                   paymentDate: entry.paymentDate,
                   paymentMethod: entry.paymentMethod,
                   remarks: entry.remarks,
+                  ...periodFields(entry),
                 });
               }
             }
@@ -199,6 +201,7 @@ export default function MemberVarisangyaList() {
               paymentDate: entry.paymentDate,
               paymentMethod: entry.paymentMethod || '-',
               remarks: entry.remarks || '',
+              ...periodFields(entry),
             }));
             await exportInvoicesToPdf(invoices, filename);
           }

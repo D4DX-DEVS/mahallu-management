@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FiAward, FiPlus, FiRefreshCw, FiSave } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -19,8 +20,18 @@ import OfficeBearerRows from '../components/OfficeBearerRows';
 import { BearerRow, newRow, prepareRows, rowsFromBearers } from '../components/officeBearers';
 import StartNewTermModal from '../components/StartNewTermModal';
 import PreviousCommittees from '../components/PreviousCommittees';
+import type { ElectedHandoff } from '@/features/elections/components/AddToCommitteeModal';
 
 const toDateInput = (value?: string) => (value ? value.slice(0, 10) : '');
+
+/** Rows for elected members (from an election's result) not already on the committee; the admin picks each role. */
+const withElected = (rows: BearerRow[], elected?: ElectedHandoff | null): BearerRow[] => {
+  if (!elected?.members?.length) return rows;
+  const present = new Set(rows.map((row) => row.member).filter(Boolean));
+  // Empty placeholder rows (a new committee's President / Secretary / Treasurer) give way to the elected members.
+  const kept = rows.filter((row) => row.member || (row.typed && row.memberName.trim()));
+  return [...kept, ...elected.members.filter((m) => !present.has(m.id)).map((m) => newRow('', m.id))];
+};
 
 /**
  * The Mahallu's own governing committee: one current term per Mahallu, with
@@ -29,6 +40,9 @@ const toDateInput = (value?: string) => (value ? value.slice(0, 10) : '');
  * the Committees list.
  */
 export default function MahalluCommittee() {
+  const location = useLocation();
+  /** Members elected in an election, handed over from its result page. */
+  const elected = (location.state as { elected?: ElectedHandoff } | null)?.elected ?? null;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,7 +71,7 @@ export default function MahalluCommittee() {
         if (committee) {
           applyCommittee(committee);
         } else {
-          setRows([newRow('President'), newRow('Secretary'), newRow('Treasurer')]);
+          setRows(withElected([newRow('President'), newRow('Secretary'), newRow('Treasurer')], elected));
         }
       } catch (err) {
         if (!cancelled) setLoadError(loadErrorMessage(err, 'Mahallu committee'));
@@ -87,7 +101,7 @@ export default function MahalluCommittee() {
     setNameMl(committee.nameMl || '');
     setTermStartDate(toDateInput(committee.termStartDate));
     setTermEndDate(toDateInput(committee.termEndDate));
-    setRows(rowsFromBearers(committee.officeBearers));
+    setRows(withElected(rowsFromBearers(committee.officeBearers), elected));
   }
 
   const handleSave = async (event: React.FormEvent) => {
@@ -154,6 +168,14 @@ export default function MahalluCommittee() {
   return (
     <div className="space-y-4">
       {header}
+
+      {elected && elected.members.length > 0 && (
+        <Alert variant="info">
+          {elected.members.length} member{elected.members.length === 1 ? '' : 's'} elected in “{elected.electionTitle}” {elected.members.length === 1 ? 'is' : 'are'}{' '}
+          added under Office bearers. Choose each one's position and save. To keep the outgoing committee on record, use “Start new term”
+          first (without copying its office bearers).
+        </Alert>
+      )}
 
       {isNew && (
         <Alert variant="info">

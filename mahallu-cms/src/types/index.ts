@@ -89,6 +89,8 @@ export interface Member {
   dateOfDeath?: string;
   status?: 'active' | 'inactive' | 'deleted';
   isFamilyHead?: boolean;
+  /** The member's own varisangya (on top of the family's), set up under Collections > Personal varisangya. */
+  personalVarisangya?: { enabled: boolean; grade?: string; amount?: number; from?: string };
   relationship?: 'head' | 'spouse' | 'son' | 'daughter' | 'father' | 'mother' | 'other';
   /** Free-text relationship, captured when relationship is 'other'. */
   relationshipOther?: string;
