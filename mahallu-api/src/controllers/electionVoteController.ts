@@ -126,7 +126,8 @@ export const getMyElection = async (req: AuthRequest, res: Response) => {
         candidateCount: election.candidateCount,
         publicCode: election.publicCode,
         voteUrl: publicUrl(election.publicCode),
-        candidates: ballot.candidates,
+        // Nobody votes for themselves: the voter is left off their own ballot (but kept for showing a past vote).
+        candidates: canVote ? ballot.candidates.filter((c) => c.id !== String(member._id)) : ballot.candidates,
         families: ballot.families,
       },
     });
@@ -319,7 +320,7 @@ export const getPublicBallot = async (req: Request, res: Response) => {
         status: effectiveStatus(election),
         hasVoted: Boolean(voted),
         voter: { id: String(voter._id), name: voter.name, memberCode: voter.mahallId },
-        candidates: ballot.candidates,
+        candidates: ballot.candidates.filter((c) => c.id !== String(voter._id)),
         families: ballot.families,
       },
     });

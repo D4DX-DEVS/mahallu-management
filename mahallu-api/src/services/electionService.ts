@@ -78,6 +78,8 @@ export interface EligibilityResult {
     voterHeads: number;
     /** Voters with no date of birth on record: they cannot prove who they are on the public link. */
     votersWithoutDob: number;
+    /** Voters who can also be elected: they can't vote for themselves, so they need `slots` other candidates. */
+    votersWhoAreCandidates: number;
     /** Members left out only because their age is not known (no date of birth and no age). */
     candidatesAgeUnknown: number;
     votersAgeUnknown: number;
@@ -103,6 +105,7 @@ export const computeEligibility = async (
     if (v === null) voters.push(m);
     else if (v === 'age_unknown') votersAgeUnknown++;
   }
+  const candidateIds = new Set(candidates.map((m) => String(m._id)));
   return {
     candidates,
     voters,
@@ -112,11 +115,18 @@ export const computeEligibility = async (
       voters: voters.length,
       voterHeads: voters.filter((m) => m.isFamilyHead === true).length,
       votersWithoutDob: voters.filter((m) => !m.dateOfBirth).length,
+      votersWhoAreCandidates: voters.filter((m) => candidateIds.has(String(m._id))).length,
       candidatesAgeUnknown,
       votersAgeUnknown,
     },
   };
 };
+
+/**
+ * The fewest candidates an election with `slots` places can be published with. Every ballot fills all the
+ * places and nobody votes for themselves, so a voter who can also be elected needs `slots` other candidates.
+ */
+export const minCandidates = (slots: number, votersWhoAreCandidates: number) => slots + (votersWhoAreCandidates > 0 ? 1 : 0);
 
 // ---------------------------------------------------------------------------
 // Status
@@ -190,25 +200,41 @@ export const ballotOf = async (
 };
 
 /**
- * The cleaned selection, or a UserFacingError (400): 1..slots distinct candidates of THIS election.
+ * How many members a voter must choose: every place, unless fewer candidates than places are left once the
+ * voter is taken out (only possible for an election published before that was checked).
+ */
+export const choicesRequired = (election: { slots: number; candidateIds?: mongoose.Types.ObjectId[] }, voterId: unknown) =>
+  Math.min(election.slots, (election.candidateIds || []).filter((id) => String(id) !== String(voterId)).length);
+
+/**
+ * The cleaned selection, or a UserFacingError (400): exactly `choicesRequired` distinct candidates of THIS
+ * election, never the voter themselves.
  */
 export const parseSelection = (
   election: { slots: number; candidateIds?: mongoose.Types.ObjectId[] },
-  raw: unknown
+  raw: unknown,
+  voterId: unknown
 ): mongoose.Types.ObjectId[] => {
   if (!Array.isArray(raw)) throw new UserFacingError('Please choose the members you are voting for.', 400);
   const unique = [...new Set(raw.map((v) => String(v ?? '').trim()))];
-  if (unique.length === 0) throw new UserFacingError('Please choose at least one member.', 400);
   if (unique.length !== raw.length) throw new UserFacingError('The same member was chosen twice. Please check your choices.', 400);
-  if (unique.length > election.slots) {
-    throw new UserFacingError(`You can choose at most ${election.slots} member${election.slots === 1 ? '' : 's'}.`, 400);
-  }
   if (!unique.every((id) => mongoose.Types.ObjectId.isValid(id) && /^[a-f0-9]{24}$/i.test(id))) {
     throw new UserFacingError('Please choose members from the list.', 400);
   }
   const allowed = new Set((election.candidateIds || []).map(String));
   if (!unique.every((id) => allowed.has(id))) {
     throw new UserFacingError('One of the chosen members cannot be elected in this election. Please refresh and choose again.', 400);
+  }
+  if (unique.includes(String(voterId))) {
+    throw new UserFacingError("You can't vote for yourself. Please remove your own name and choose another member.", 400);
+  }
+  const required = choicesRequired(election, voterId);
+  if (required === 0) throw new UserFacingError('There is no other member you can vote for in this election.', 400);
+  if (unique.length !== required) {
+    throw new UserFacingError(
+      `Please choose ${required} member${required === 1 ? '' : 's'}: one for every place. You have chosen ${unique.length}.`,
+      400
+    );
   }
   return unique.map((id) => new mongoose.Types.ObjectId(id));
 };
@@ -231,7 +257,7 @@ export const castVote = async (params: {
   const { election, voter } = params;
   if (!isOpen(election)) throw new UserFacingError('Voting for this election has closed.', 409);
   if (!isVoter(election, voter._id)) throw new UserFacingError('You are not on the voter list for this election.', 403);
-  const selection = parseSelection(election, params.candidateIds);
+  const selection = parseSelection(election, params.candidateIds, voter._id);
 
   try {
     const [vote] = await ElectionVote.create([

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { requiredGenderSchema } from '../memberGender';
+import { requiredDateOfBirthSchema, requiredNameMlSchema, requiredPhoneSchema } from '../memberRequired';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FiSave } from 'react-icons/fi';
 import { RiHome5Line, RiLock2Line } from 'react-icons/ri';
@@ -48,7 +49,7 @@ import { sanitizeDigits } from '@/utils/validation';
 
 const memberSchemaShape = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Enter the member’s name'),
-  nameMl: z.string().max(200, 'Please keep the name to 200 characters or less.').optional(),
+  nameMl: requiredNameMlSchema,
   familyId: z.string().max(200, 'Please keep the family to 200 characters or less.').min(1, 'Choose a family'),
   familyName: z.string().max(200, 'Please keep the family name to 200 characters or less.').optional(),
   age: z.preprocess(
@@ -61,10 +62,7 @@ const memberSchemaShape = z.object({
     .optional()
     .or(z.literal('')),
   healthStatus: z.string().max(200, 'Please keep the health status to 200 characters or less.').optional(),
-  phone: z
-    .string()
-    .optional()
-    .refine((val) => !val || /^\d{10}$/.test(val), { message: 'Enter 10 digits' }),
+  phone: requiredPhoneSchema,
   education: z.string().max(200, 'Please keep the education to 200 characters or less.').optional(),
   maritalStatus: z.enum(['single', 'married', 'divorced', 'widowed']).optional().or(z.literal('')),
   marriageCount: z.preprocess(
@@ -82,18 +80,11 @@ const memberSchemaShape = z.object({
   localityFacilityId: z.string().max(200, 'Please keep the locality facility to 200 characters or less.').optional(),
   ...socioEconomicSchemaFields,
   ...conditionalSchemaFields,
+  // Required on a new member (after the shared, optional edit-form field it replaces).
+  dateOfBirth: requiredDateOfBirthSchema,
 });
 
-// Only the family head signs in, with their phone number as the sign-in name: a head needs one.
-const memberSchema = withConditionalRules(memberSchemaShape).superRefine((data, ctx) => {
-  if (data.isFamilyHead && !data.phone) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['phone'],
-      message: 'Enter the family head’s phone number. They sign in with it.',
-    });
-  }
-});
+const memberSchema = withConditionalRules(memberSchemaShape);
 
 // Inferred off the plain object shape (not the superRefine wrapper) so the
 // concrete object type survives — resolving it off the wrapped ZodEffects
@@ -306,7 +297,7 @@ export default function CreateMember() {
     <>
       <PageHeader
         title="New member"
-        description="Only the family and the member’s name are required. Everything else can be added later."
+        description="The family and the personal details (name, name in Malayalam, date of birth, phone and gender) are required. Everything else can be added later."
         breadcrumbs={[{ label: 'Members', path: ROUTES.MEMBERS.LIST }]}
       />
 
@@ -412,7 +403,9 @@ export default function CreateMember() {
                 {...register('nameMl')}
                 placeholder="അഹമ്മദ് അലി"
                 className="font-malayalam"
-                helperText="Optional. Used on certificates printed in Malayalam."
+                error={errors.nameMl?.message}
+                required
+                helperText="Used on certificates printed in Malayalam."
               />
 
               <DatePicker
@@ -420,7 +413,8 @@ export default function CreateMember() {
                 value={dateOfBirth || ''}
                 onChange={(value) => setValue('dateOfBirth', value, { shouldValidate: true, shouldDirty: true })}
                 error={errors.dateOfBirth?.message}
-                helperText="Age below is calculated automatically once this is set."
+                required
+                helperText="The age is worked out from it."
                 captionLayout="dropdown"
                 minDate={EARLIEST_DOB}
                 maxDate={LATEST_DOB}
@@ -435,7 +429,8 @@ export default function CreateMember() {
                 error={errors.age?.message}
                 min={0}
                 max={150}
-                disabled={!!dateOfBirth}
+                disabled
+                placeholder="Fills in from the date of birth"
                 helperText={dateOfBirth ? 'Calculated from date of birth.' : undefined}
               />
 
@@ -448,8 +443,8 @@ export default function CreateMember() {
                 error={errors.phone?.message}
                 placeholder="9876543210"
                 maxLength={10}
-                required={Boolean(isFamilyHead)}
-                helperText={isFamilyHead ? 'The family head signs in with this number.' : undefined}
+                required
+                helperText={isFamilyHead ? 'The family head signs in with this number.' : 'A child can use a parent’s number.'}
               />
 
               <RadioCardGroup

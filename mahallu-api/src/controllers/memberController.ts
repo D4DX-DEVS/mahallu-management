@@ -8,7 +8,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import { getPaginationParams, createPaginationResponse } from '../utils/pagination';
 import { verifyTenantOwnership } from '../utils/tenantCheck';
 import { refBelongsToTenant } from '../utils/sanitizeUpdate';
-import { calculateAge } from '../utils/age';
+import { calculateAge, isFutureDate, parseDateOnly } from '../utils/age';
 import { sendFailure } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
@@ -489,6 +489,15 @@ export const getMembersByFamily = async (req: AuthRequest, res: Response) => {
 };
 
 /** Bulk import members to a family (CSV parsed client-side into a JSON array). Max 500 rows. */
+/** An imported row's date of birth: a real 'YYYY-MM-DD' day (what the import dialog sends), not in the future. */
+const importedDateOfBirth = (raw: unknown): string | undefined => {
+  const value = String(raw ?? '').trim();
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const day = parts ? parseDateOnly(value) : undefined;
+  if (!parts || !day || day.getMonth() !== Number(parts[2]) - 1 || day.getDate() !== Number(parts[3])) return undefined;
+  return isFutureDate(value) ? undefined : value;
+};
+
 export const bulkImportMembers = async (req: AuthRequest, res: Response) => {
   try {
     const { familyId, members } = req.body;
@@ -535,13 +544,32 @@ export const bulkImportMembers = async (req: AuthRequest, res: Response) => {
         return;
       }
 
+      // The personal details a new member must have, as on the New member form.
+      const nameMl = String(m.nameMl ?? m.name_ml ?? '').trim();
+      if (!nameMl) {
+        errors.push({ row: i + 1, message: 'Please enter the name in Malayalam.' });
+        return;
+      }
+      const dateOfBirth = importedDateOfBirth(m.dateOfBirth);
+      if (!dateOfBirth) {
+        errors.push({ row: i + 1, message: 'Please enter a valid date of birth (not in the future).' });
+        return;
+      }
+      const phone = String(m.phone ?? '').trim();
+      if (!/^[0-9]{10}$/.test(phone)) {
+        errors.push({ row: i + 1, message: 'Please enter a 10-digit phone number.' });
+        return;
+      }
+
       docs.push({
         name: m.name.trim(),
-        nameMl: m.nameMl || m.name_ml || undefined,
+        nameMl,
         familyId,
         familyName: family.houseName,
         gender: m.gender,
-        age: m.age && Number(m.age) > 0 ? Number(m.age) : undefined,
+        dateOfBirth,
+        age: calculateAge(dateOfBirth),
+        phone,
         maritalStatus: ['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus)
           ? m.maritalStatus
           : undefined,

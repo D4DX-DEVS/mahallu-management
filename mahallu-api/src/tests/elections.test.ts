@@ -21,7 +21,7 @@ import {
   getPublicBallot,
   castPublicVote,
 } from '../controllers/electionVoteController';
-import { ruleMiss, tally, signBallotToken } from '../services/electionService';
+import { ruleMiss, tally, signBallotToken, parseSelection, choicesRequired } from '../services/electionService';
 import { Election, ElectionVote } from '../models/Election';
 import Member from '../models/Member';
 import Family from '../models/Family';
@@ -149,6 +149,22 @@ describe('[isolated] Mahallu committee elections', () => {
       assert.equal(none.winners.length, 0, 'a candidate with no votes never wins');
       assert.equal(none.tieAtCutoff, false);
     });
+
+    test('parseSelection: a ballot fills every slot and never names the voter', () => {
+      const [A, B, C, D] = [oid(), oid(), oid(), oid()];
+      const e = { slots: 2, candidateIds: [A, B, C, D] };
+      assert.equal(parseSelection(e, [B, C].map(String), A).length, 2);
+      assert.throws(() => parseSelection(e, [], A), /Please choose 2 members: one for every place\. You have chosen 0/);
+      assert.throws(() => parseSelection(e, [String(B)], A), /You have chosen 1/);
+      assert.throws(() => parseSelection(e, [B, C, D].map(String), A), /You have chosen 3/);
+      assert.throws(() => parseSelection(e, [A, B].map(String), A), /can't vote for yourself/);
+      assert.equal(parseSelection(e, [A, B].map(String), oid()).length, 2, 'a voter who is not a candidate can choose anyone');
+      // An election published before the check, without a spare candidate: the voter fills what is left.
+      const tight = { slots: 2, candidateIds: [A, B] };
+      assert.equal(choicesRequired(tight, A), 1);
+      assert.equal(parseSelection(tight, [String(B)], A).length, 1);
+      assert.throws(() => parseSelection({ slots: 1, candidateIds: [A] }, [], A), /no other member/);
+    });
   });
 
   describe('admin', () => {
@@ -161,6 +177,7 @@ describe('[isolated] Mahallu committee elections', () => {
         voters: 6, // H1, W1, T1, T2, H2, N1
         voterHeads: 2,
         votersWithoutDob: 1,
+        votersWhoAreCandidates: 4, // every candidate can also vote
         candidatesAgeUnknown: 0,
         votersAgeUnknown: 0,
       });
@@ -181,11 +198,17 @@ describe('[isolated] Mahallu committee elections', () => {
       assert.deepEqual(row.voterRules, { gender: 'any', minAge: 18 });
     });
 
-    test('publish refuses fewer candidates than slots, then snapshots the lists, sets the link code and notifies family heads', async () => {
+    test('publish refuses too few candidates, then snapshots the lists, sets the link code and notifies family heads', async () => {
       const id = await draft({ slots: 5 });
       const tooFew = await call(publishElection, { ...admin, params: { id } });
       assert.equal(tooFew.status, 400);
       assert.match(tooFew.body.message, /Only 4 members/);
+
+      // 4 candidates for 4 slots: a candidate who votes has only 3 others to choose, so one more is needed.
+      assert.equal((await call(updateElection, { ...admin, params: { id }, body: { slots: 4 } })).status, 200);
+      const noSpare = await call(publishElection, { ...admin, params: { id } });
+      assert.equal(noSpare.status, 400);
+      assert.match(noSpare.body.message, /at least 5 members must be able to stand/);
 
       assert.equal((await call(updateElection, { ...admin, params: { id }, body: { slots: 3 } })).status, 200);
       const out = await call(publishElection, { ...admin, params: { id } });
@@ -237,7 +260,7 @@ describe('[isolated] Mahallu committee elections', () => {
   });
 
   describe('voting in the member app (family heads)', () => {
-    test('a head sees the election, gets the ballot and votes once (1 to N choices, candidates only)', async () => {
+    test('a head sees the election, gets the ballot without himself and votes once (every slot, candidates only, never himself)', async () => {
       const { id } = await published();
       const list = await call(listMyElections, head(H1, userH1));
       assert.equal(list.status, 200);
@@ -246,22 +269,29 @@ describe('[isolated] Mahallu committee elections', () => {
 
       const detail = await call(getMyElection, { ...head(H1, userH1), params: { id } });
       assert.equal(detail.status, 200);
-      assert.deepEqual(detail.body.data.candidates.map((c: any) => c.name), ['Hamza', 'Haris', 'Nizar', 'Thaha']);
+      assert.deepEqual(detail.body.data.candidates.map((c: any) => c.name), ['Haris', 'Nizar', 'Thaha'], 'Hamza is not on his own ballot');
       assert.ok(detail.body.data.families.some((f: any) => f.code === 'F-001'));
 
       const vote = (candidateIds: unknown) => call(voteInMyElection, { ...head(H1, userH1), params: { id }, body: { candidateIds } });
       assert.equal((await vote([])).status, 400);
       assert.equal((await vote([H1, T1, H2, N1].map(String))).status, 400, 'more than the slots');
-      assert.equal((await vote([String(H1), String(H1)])).status, 400, 'the same member twice');
-      assert.equal((await vote([String(W1)])).status, 400, 'not a candidate');
-      const ok = await vote([String(H1), String(T1), String(H2)]); // voting for himself is allowed
+      assert.equal((await vote([String(T1), String(T1), String(H2)])).status, 400, 'the same member twice');
+      assert.equal((await vote([W1, T1, H2].map(String))).status, 400, 'not a candidate');
+      const short = await vote([T1, H2].map(String));
+      assert.equal(short.status, 400, 'fewer than the slots');
+      assert.match(short.body.message, /Please choose 3 members/);
+      const self = await vote([H1, T1, H2].map(String));
+      assert.equal(self.status, 400, 'voting for himself');
+      assert.match(self.body.message, /can't vote for yourself/);
+      assert.equal(stores.vote.docs.length, 0);
+      const ok = await vote([T1, H2, N1].map(String));
       assert.equal(ok.status, 201, JSON.stringify(ok.body));
-      assert.equal((await vote([String(H2)])).status, 409, 'a vote cannot be changed');
+      assert.equal((await vote([T1, H2, N1].map(String))).status, 409, 'a vote cannot be changed');
 
       const after = await call(getMyElection, { ...head(H1, userH1), params: { id } });
       assert.equal(after.body.data.hasVoted, true);
       assert.equal(after.body.data.canVote, false);
-      assert.deepEqual(after.body.data.myChoices.sort(), [H1, T1, H2].map(String).sort());
+      assert.deepEqual(after.body.data.myChoices.sort(), [T1, H2, N1].map(String).sort());
       const stored = stores.vote.docs[0];
       assert.equal(stored.channel, 'app');
       assert.equal(String(stored.userId), String(userH1));
@@ -270,7 +300,7 @@ describe('[isolated] Mahallu committee elections', () => {
     test('concurrent votes by the same member record one', async () => {
       const { id } = await published();
       const outs = await Promise.all(
-        [0, 1, 2].map(() => call(voteInMyElection, { ...head(H2), params: { id }, body: { candidateIds: [String(H2)] } }))
+        [0, 1, 2].map(() => call(voteInMyElection, { ...head(H2), params: { id }, body: { candidateIds: [H1, T1, N1].map(String) } }))
       );
       assert.deepEqual(outs.map((o) => o.status).sort(), [201, 409, 409]);
       assert.equal(stores.vote.docs.length, 1);
@@ -340,14 +370,16 @@ describe('[isolated] Mahallu committee elections', () => {
 
       const tooMany = await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [H1, T1, H2, N1].map(String) } });
       assert.equal(tooMany.status, 400);
-      const cast = await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [String(H2), String(T1)] } });
+      const short = await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [String(H2), String(T1)] } });
+      assert.equal(short.status, 400, 'fewer than the slots');
+      const cast = await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [H2, T1, N1].map(String) } });
       assert.equal(cast.status, 201, JSON.stringify(cast.body));
       const stored = stores.vote.docs.find((v) => String(v.voterId) === String(W1))!;
       assert.equal(stored.channel, 'link');
       assert.equal(stored.verifiedPhone, '9000000001');
       assert.equal(String(stored.electionId), id);
 
-      assert.equal((await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [String(H1)] } })).status, 409);
+      assert.equal((await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [H1, T1, N1].map(String) } })).status, 409);
       assert.equal((await verify({ familyId: 'F-001', phone: '9000000001', dateOfBirth: '1975-03-10' })).status, 409, 'already voted');
     });
 
@@ -364,6 +396,19 @@ describe('[isolated] Mahallu committee elections', () => {
       assert.equal(second.status, 200);
       assert.equal(second.body.data.voter.name, 'Thahira');
       assert.ok(second.body.data.ballotToken);
+
+      // Thaha can also be elected: he is left off his own ballot, and naming himself is refused.
+      const thaha = await call(verifyPublicVoter, {
+        params: { code },
+        body: { familyId: 'F-001', phone: '9000000001', dateOfBirth: '2000-08-08', memberId: String(T1) },
+      });
+      const token = thaha.body.data.ballotToken;
+      const ballot = await call(getPublicBallot, { params: { code }, body: { ballotToken: token } });
+      assert.deepEqual(ballot.body.data.candidates.map((c: any) => c.name), ['Hamza', 'Haris', 'Nizar']);
+      const self = await call(castPublicVote, { params: { code }, body: { ballotToken: token, candidateIds: [T1, H1, H2].map(String) } });
+      assert.equal(self.status, 400);
+      assert.match(self.body.message, /can't vote for yourself/);
+      assert.equal(stores.vote.docs.length, 0);
     });
 
     test('a member not on the voter list, a member without a date of birth, and a closed election are refused', async () => {
@@ -389,10 +434,10 @@ describe('[isolated] Mahallu committee elections', () => {
   describe('results', () => {
     test('turnout, ranked candidates with top-N winners and the tie flag, and the voter list with each vote', async () => {
       const { id, code } = await published();
-      await call(voteInMyElection, { ...head(H1, userH1), params: { id }, body: { candidateIds: [String(H1), String(T1), String(H2)] } });
-      await call(voteInMyElection, { ...head(H2), params: { id }, body: { candidateIds: [String(H2), String(N1)] } });
+      await call(voteInMyElection, { ...head(H1, userH1), params: { id }, body: { candidateIds: [T1, H2, N1].map(String) } });
+      await call(voteInMyElection, { ...head(H2), params: { id }, body: { candidateIds: [H1, T1, N1].map(String) } });
       const v = await call(verifyPublicVoter, { params: { code }, body: { familyId: 'F-001', phone: '9000000001', dateOfBirth: '1975-03-10' } });
-      await call(castPublicVote, { params: { code }, body: { ballotToken: v.body.data.ballotToken, candidateIds: [String(H2), String(T1)] } });
+      await call(castPublicVote, { params: { code }, body: { ballotToken: v.body.data.ballotToken, candidateIds: [H2, T1, H1].map(String) } });
 
       const out = await call(getElectionResults, { ...admin, params: { id } });
       assert.equal(out.status, 200, JSON.stringify(out.body));
@@ -403,13 +448,14 @@ describe('[isolated] Mahallu committee elections', () => {
       assert.equal(stats.turnout, 50);
       assert.deepEqual(stats.byChannel, { app: 2, link: 1 });
       assert.deepEqual(candidates.map((c: any) => [c.name, c.votes, c.rank]), [
-        ['Haris', 3, 1],
-        ['Thaha', 2, 2],
-        ['Hamza', 1, 3],
-        ['Nizar', 1, 3],
+        ['Thaha', 3, 1],
+        ['Hamza', 2, 2],
+        ['Haris', 2, 2],
+        ['Nizar', 2, 2],
       ]);
-      assert.deepEqual(winners.map((c: any) => c.name), ['Haris', 'Thaha', 'Hamza']);
-      assert.equal(tieAtCutoff, true, 'Hamza and Nizar share the last place');
+      assert.equal(stores.vote.docs.length, 3);
+      assert.deepEqual(winners.map((c: any) => c.name), ['Thaha', 'Hamza', 'Haris']);
+      assert.equal(tieAtCutoff, true, 'Hamza, Haris and Nizar share the last places');
 
       const voted = await call(getElectionVoters, { ...admin, params: { id }, query: { status: 'voted' } });
       assert.equal(voted.status, 200);
@@ -417,7 +463,7 @@ describe('[isolated] Mahallu committee elections', () => {
       assert.equal(voted.body.data.length, 3);
       const waheeda = voted.body.data.find((r: any) => r.name === 'Waheeda');
       assert.equal(waheeda.channel, 'link');
-      assert.deepEqual(waheeda.choices.map((c: any) => c.name).sort(), ['Haris', 'Thaha']);
+      assert.deepEqual(waheeda.choices.map((c: any) => c.name).sort(), ['Hamza', 'Haris', 'Thaha']);
 
       const pending = await call(getElectionVoters, { ...admin, params: { id }, query: { status: 'pending' } });
       assert.deepEqual(pending.body.data.map((r: any) => r.name).sort(), ['Nizar', 'Thaha', 'Thahira']);

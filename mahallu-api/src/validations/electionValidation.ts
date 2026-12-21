@@ -33,7 +33,7 @@ export const electionVotersValidation = [
 export const voteBodyValidation = [
   body('candidateIds')
     .isArray({ min: 1, max: 100 })
-    .withMessage('Please choose at least one member.'),
+    .withMessage('Please choose the members you are voting for.'),
   body('candidateIds.*').isMongoId().withMessage('Please choose members from the list.'),
 ];
 

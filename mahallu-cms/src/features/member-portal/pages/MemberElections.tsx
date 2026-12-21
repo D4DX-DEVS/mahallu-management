@@ -56,7 +56,7 @@ export function MemberElectionsList() {
                       {stateBadge(e)}
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Choose up to {e.slots} · {e.status === 'published' ? `${timeLeft(e.endsAt)} (closes ${formatWhen(e.endsAt)})` : `Closed ${formatWhen(e.endsAt)}`}
+                      Choose {e.slots} · {e.status === 'published' ? `${timeLeft(e.endsAt)} (closes ${formatWhen(e.endsAt)})` : `Closed ${formatWhen(e.endsAt)}`}
                     </p>
                   </div>
                   <FiChevronRight className="h-5 w-5 flex-shrink-0 text-muted-foreground" />
@@ -130,8 +130,8 @@ export function MemberElectionDetail() {
         </div>
         {election.description && <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{election.description}</p>}
         <p className="mt-2 text-sm text-foreground">
-          Choose up to <strong>{election.slots}</strong> member{election.slots === 1 ? '' : 's'} for the Mahallu committee. There are no nominations: every
-          eligible member is on the list, and you can choose yourself.
+          Choose <strong>{election.slots}</strong> member{election.slots === 1 ? '' : 's'} for the Mahallu committee, one for every place. There are no
+          nominations: every eligible member is on the list, except you: you can't choose yourself.
         </p>
         {election.status === 'published' && link && (
           <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">

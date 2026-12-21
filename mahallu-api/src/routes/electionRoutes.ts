@@ -37,7 +37,7 @@ router.use(requireAdmin);
  *   - name: Elections
  *     description: |
  *       Mahallu committee elections. There are no nominations: every member who meets the candidate rules is on
- *       the ballot, and every member who meets the voter rules may vote, for up to `slots` members (at least one).
+ *       the ballot, and every member who meets the voter rules may vote, for exactly `slots` members, never themselves.
  *       Family heads vote in the member app (/member-user/elections); other members vote through the public link
  *       (/election-vote/{code}) after giving their Family ID, a family mobile number and their date of birth.
  * /elections:

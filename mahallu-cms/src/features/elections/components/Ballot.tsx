@@ -20,8 +20,9 @@ interface BallotProps {
 const ALL = '__all';
 
 /**
- * The ballot: every eligible member, with a search, a family filter and "chosen only". Up to `slots` ticks and
- * at least one; the vote is confirmed with the chosen names before it is cast (a vote can't be changed).
+ * The ballot: every eligible member but the voter (the API leaves them out), with a search, a family filter and
+ * "chosen only". The vote fills every slot (fewer only if fewer candidates are left) and is confirmed with the
+ * chosen names before it is cast (a vote can't be changed).
  */
 export default function Ballot({ candidates, families, slots, onSubmit, readOnlyChoices }: BallotProps) {
   const readOnly = Array.isArray(readOnlyChoices);
@@ -51,9 +52,10 @@ export default function Ballot({ candidates, families, slots, onSubmit, readOnly
     });
   }, [candidates, search, family, chosenOnly, selected]);
 
-  const full = selected.length >= slots;
+  const required = Math.min(slots, candidates.length);
+  const full = selected.length >= required;
   const toggle = (id: string) =>
-    setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : current.length >= slots ? current : [...current, id]));
+    setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : current.length >= required ? current : [...current, id]));
 
   const cast = async () => {
     try {
@@ -73,8 +75,10 @@ export default function Ballot({ candidates, families, slots, onSubmit, readOnly
       <div className="rounded-lg border border-border bg-muted/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-foreground">
-            {readOnly ? 'Your vote' : `${selected.length} of ${slots} chosen`}
-            {!readOnly && full && <span className="ml-2 text-muted-foreground">(the most you can choose)</span>}
+            {readOnly ? 'Your vote' : `${selected.length} of ${required} chosen`}
+            {!readOnly && selected.length > 0 && (
+              <span className="ml-2 text-muted-foreground">{full ? '(every place filled)' : `(choose ${required - selected.length} more)`}</span>
+            )}
           </p>
           {!readOnly && selected.length > 0 && (
             <Button type="button" size="sm" variant="ghost" onClick={() => setSelected([])}>
@@ -96,7 +100,9 @@ export default function Ballot({ candidates, families, slots, onSubmit, readOnly
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-muted-foreground">Tick up to {slots} member{slots === 1 ? '' : 's'} from the list. You can choose yourself too.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Tick {required} member{required === 1 ? '' : 's'} from the list, one for every place. You can't choose yourself.
+          </p>
         )}
       </div>
 
@@ -163,7 +169,7 @@ export default function Ballot({ candidates, families, slots, onSubmit, readOnly
 
       {!readOnly && (
         <div className="flex justify-end">
-          <Button type="button" icon={<FiCheckSquare />} disabled={selected.length === 0} onClick={() => setConfirming(true)}>
+          <Button type="button" icon={<FiCheckSquare />} disabled={required === 0 || selected.length !== required} onClick={() => setConfirming(true)}>
             Review and vote
           </Button>
         </div>

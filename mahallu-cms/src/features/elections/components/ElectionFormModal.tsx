@@ -17,6 +17,7 @@ import {
   EligibilityStats,
   GenderRule,
 } from '@/services/electionService';
+import { tooFewCandidates } from '../electionUtils';
 
 interface ElectionFormModalProps {
   isOpen: boolean;
@@ -116,7 +117,7 @@ export default function ElectionFormModal({ isOpen, onClose, election, onSaved }
   }, [rulesKey, isOpen, isPublished]);
 
   const slotsNumber = Number(slots);
-  const tooFewCandidates = stats && Number.isInteger(slotsNumber) && slotsNumber > 0 && stats.candidates < slotsNumber;
+  const candidateProblem = stats ? tooFewCandidates(slotsNumber, stats) : null;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -201,7 +202,7 @@ export default function ElectionFormModal({ isOpen, onClose, election, onSaved }
             value={slots}
             onChange={(e) => setSlots(e.target.value)}
             disabled={isPublished}
-            helperText="Each voter can choose up to this many members."
+            helperText="Each voter must choose exactly this many members, not themselves."
           />
           <DateTimeInput label="Voting closes" required value={endsAt} onValueChange={setEndsAt} clearable={false} />
         </div>
@@ -251,10 +252,8 @@ export default function ElectionFormModal({ isOpen, onClose, election, onSaved }
             ) : (
               <p className="text-muted-foreground">Enter the rules to see how many members they include.</p>
             )}
-            {tooFewCandidates && (
-              <p className="mt-2 text-destructive">
-                Only {stats!.candidates} members can be elected, but there are {slotsNumber} slots. Lower the slots or widen the candidate rules before publishing.
-              </p>
+            {candidateProblem && (
+              <p className="mt-2 text-destructive">{candidateProblem} Lower the slots or widen the candidate rules before publishing.</p>
             )}
           </div>
         )}

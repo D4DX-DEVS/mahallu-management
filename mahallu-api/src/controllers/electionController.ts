@@ -11,6 +11,7 @@ import {
   computeEligibility,
   effectiveStatus,
   loadElectionWithLists,
+  minCandidates,
   newPublicCode,
   tally,
 } from '../services/electionService';
@@ -288,7 +289,7 @@ const notifyFamilyHeads = async (election: any, headIds: mongoose.Types.ObjectId
       .lean();
     const closes = new Date(election.endsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
     const title = `Election: ${election.title}`;
-    const message = `Voting is open until ${closes}. Choose up to ${election.slots} member${election.slots === 1 ? '' : 's'} for the Mahallu committee.`;
+    const message = `Voting is open until ${closes}. Choose ${election.slots} member${election.slots === 1 ? '' : 's'} for the Mahallu committee.`;
     const notification = await Notification.create({
       tenantId: election.tenantId,
       recipientType: 'member',
@@ -331,11 +332,18 @@ export const publishElection = async (req: AuthRequest, res: Response) => {
     }
 
     const now = new Date();
-    const { candidates, voters } = await computeEligibility(tenantId, draft.candidateRules || {}, draft.voterRules || {}, now);
+    const { candidates, voters, stats } = await computeEligibility(tenantId, draft.candidateRules || {}, draft.voterRules || {}, now);
     if (candidates.length < draft.slots) {
       return sendBadRequest(
         res,
         `Only ${candidates.length} member${candidates.length === 1 ? '' : 's'} can stand under the candidate rules, but ${draft.slots} are to be elected. Please lower the slots or widen the rules.`
+      );
+    }
+    const needed = minCandidates(draft.slots, stats.votersWhoAreCandidates);
+    if (candidates.length < needed) {
+      return sendBadRequest(
+        res,
+        `Every voter must choose ${draft.slots} members other than themselves, so at least ${needed} members must be able to stand. Only ${candidates.length} can under the candidate rules. Please lower the slots or widen the rules.`
       );
     }
     if (voters.length === 0) return sendBadRequest(res, 'No member can vote under the voter rules. Please widen the rules.');
