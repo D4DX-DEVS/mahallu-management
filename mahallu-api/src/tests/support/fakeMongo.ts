@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
  *  - every operation is atomic on its own (it runs synchronously after one event-loop yield) and
  *    operations from different callers interleave between awaits, exactly like single-document
  *    operations against MongoDB, so `Promise.all` of N requests is a genuine race;
- *  - filters: equality (ObjectId/string/Date aware, array fields match any element), null = missing, $in $nin $ne $eq $gt $gte $lt $lte
+ *  - filters: equality (ObjectId/string/Date aware, array fields match any element, dotted paths), null = missing, $in $nin $ne $eq $gt $gte $lt $lte
  *    $exists $regex $type, $or;
  *  - updates (incl. updateMany): $set $inc $unset (dotted paths too) $setOnInsert (a plain object is treated as $set), upsert, new, includeResultMetadata;
  *  - unique indexes are READ FROM THE REAL SCHEMA (including partialFilterExpression), so a duplicate
@@ -81,7 +81,8 @@ export const matches = (doc: Doc, filter: Doc | undefined): boolean => {
   return Object.entries(filter).every(([key, cond]) => {
     if (key === '$or') return (cond as Doc[]).some((f) => matches(doc, f));
     if (key === '$and') return (cond as Doc[]).every((f) => matches(doc, f));
-    const value = doc[key];
+    // a dotted path ('personalVarisangya.enabled') reads the nested field, as MongoDB does
+    const value = key.includes('.') ? key.split('.').reduce((node: any, part) => (node == null ? undefined : node[part]), doc) : doc[key];
     if (cond === null || cond === undefined) return value === null || value === undefined;
     if (cond instanceof RegExp) return typeof value === 'string' && cond.test(value);
     if (isOperatorObject(cond)) {

@@ -43,6 +43,8 @@ import certificateRoutes from './routes/certificateRoutes';
 import numberingRoutes from './routes/numberingRoutes';
 import changeRequestRoutes from './routes/changeRequestRoutes';
 import demoRequestRoutes from './routes/demoRequestRoutes';
+import electionRoutes from './routes/electionRoutes';
+import electionVoteRoutes from './routes/electionVoteRoutes';
 import exportRoutes from './routes/exportRoutes';
 import { verifyCertificate } from './controllers/certificateController';
 import registerRoutes from './routes/registerRoutes';
@@ -212,6 +214,8 @@ export const createApp = (): express.Express => {
   app.use('/api/salary-payments', salaryRoutes);
   app.use('/api/accounting-reports', accountingReportRoutes);
   app.use('/api/committees', committeeRoutes);
+  app.use('/api/elections', electionRoutes); // Mahallu committee elections (admin)
+  app.use('/api/election-vote', electionVoteRoutes); // public voting link: no sign-in, ballot token + rate limits
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/registrations', registrationRoutes);
   app.use('/api/collectibles', collectibleRoutes);

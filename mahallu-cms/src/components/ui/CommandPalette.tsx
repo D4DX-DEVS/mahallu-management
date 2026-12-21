@@ -178,8 +178,9 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
   return createPortal(
     <div
       className={cn(
-        scoped ? 'absolute inset-0' : 'fixed inset-0',
-        'z-50 flex items-start justify-center px-3 pt-[8vh] sm:px-4 sm:pt-[15vh]'
+        // Full-screen: above the mobile footer nav (z-50) and menu sheet (z-60), like Modal.
+        scoped ? 'absolute inset-0 z-50' : 'fixed inset-0 z-[62]',
+        'flex items-start justify-center px-3 pt-[8vh] sm:px-4 sm:pt-[15vh]'
       )}
     >
       {/* Backdrop */}

@@ -186,3 +186,28 @@ export const selectAccountRateLimiter = limiter(
   preAuthKey,
   'Too many attempts. Please wait a few minutes and sign in again.'
 );
+
+/**
+ * Public election link: proving who you are (Family ID + mobile + date of birth). Guessing a date of
+ * birth is the obvious attack, so it is counted per address AND per family: ten tries per family per
+ * fifteen minutes from one address. A typo or two leaves plenty of room.
+ */
+export const electionVerifyRateLimiter = limiter(
+  'election-verify',
+  15 * 60 * 1000,
+  10,
+  (req) => {
+    const family = typeof req.body?.familyId === 'string' ? req.body.familyId.trim().toLowerCase().slice(0, 40) : '';
+    return `${String(req.params?.code || '').slice(0, 40)}:${family}`;
+  },
+  'Too many attempts. Please wait 15 minutes and try again, or ask your Mahallu office for help.'
+);
+
+/** Public election link: reading the election / ballot and casting the vote. Per address. */
+export const electionPublicRateLimiter = limiter(
+  'election-public',
+  60 * 1000,
+  60,
+  () => 'election-public',
+  'Too many requests. Please wait a minute and try again.'
+);

@@ -624,7 +624,8 @@ export default function CreateMember() {
         </Card>
 
         {/* Actions stay in reach instead of sitting at the foot of a long scroll. */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur md:pl-64">
+        {/* bottom-16 on a phone: sits on top of the footer nav (h-16), not under it. */}
+        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur md:bottom-0 md:pl-64">
           <div className="mx-auto flex gap-2 flex-col-reverse sm:flex-row sm:justify-end sm:gap-2 max-w-content sm:items-center">
             <Button type="button" variant="outline" onClick={handleCancel}>
               Cancel

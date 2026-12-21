@@ -24,6 +24,8 @@ import {
   downloadOwnCertificate,
 } from '../controllers/memberUserController';
 import { createFamilyMember } from '../controllers/familyHeadController';
+import { listMyElections, getMyElection, voteInMyElection } from '../controllers/electionVoteController';
+import { electionIdValidation, voteBodyValidation } from '../validations/electionValidation';
 import { authMiddleware, memberUserOnly } from '../middleware/authMiddleware';
 import { validationHandler } from '../middleware/validationHandler';
 import {
@@ -165,6 +167,27 @@ router.post('/family-members', createFamilyMemberValidation, validationHandler, 
  *         description: Payment history retrieved successfully
  */
 router.get('/payments', paymentsQueryValidation, validationHandler, getOwnPayments);
+
+/**
+ * @swagger
+ * /member-user/varisangya:
+ *   get:
+ *     summary: Own varisangya payments and where the family / person stands for the year
+ *     tags: [Member User]
+ *     description: |
+ *       `memberVarisangya` and `familyVarisangya` list the payments (each may carry `periodFrom`, `periodTo`,
+ *       `periodMonths` and `coverage` = regular | advance | arrears | mixed). `dues.family` and `dues.personal`
+ *       (null when the member has no personal varisangya) give monthlyAmount, monthsDue, expectedAmount,
+ *       paidAmount, dueAmount, advanceAmount, paidMonths and paidThrough ('YYYY-MM') for `year`.
+ *       **Access:** Member User only
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: query, name: year, schema: { type: integer }, description: 'Default: the current year' }
+ *     responses:
+ *       200:
+ *         description: '{ memberVarisangya, familyVarisangya, dues: { family, personal }, summary }'
+ */
 router.get('/varisangya', listQueryValidation, validationHandler, getOwnVarisangya);
 
 /**
@@ -244,6 +267,18 @@ router.get('/wallet/transactions', listQueryValidation, validationHandler, getOw
  *                 type: string
  *               remarks:
  *                 type: string
+ *               payFor:
+ *                 type: string
+ *                 enum: [family, personal]
+ *                 description: "personal = the member's own varisangya (only when the admin set one up). Default family."
+ *               periodFrom:
+ *                 type: string
+ *                 example: '2026-01'
+ *                 description: Optional first month this payment covers (YYYY-MM). Give both or neither.
+ *               periodTo:
+ *                 type: string
+ *                 example: '2026-12'
+ *                 description: Optional last month this payment covers (YYYY-MM). Up to 60 months.
  *     responses:
  *       201:
  *         description: Payment request submitted successfully
@@ -638,5 +673,63 @@ router.get('/feeds', listQueryValidation, validationHandler, getPublicFeeds);
  */
 router.get('/family-members', listQueryValidation, validationHandler, getOwnFamilyMembers);
 
-export default router;
+/**
+ * @swagger
+ * /member-user/elections:
+ *   get:
+ *     summary: Elections of my Mahallu
+ *     tags: [Member User]
+ *     description: |
+ *       Published and closed elections, open ones first. Each has status (published = voting open, closed),
+ *       eligible (on the voter list), hasVoted, votedAt, canVote, slots, endsAt, candidateCount, and the public
+ *       link (publicCode, voteUrl when PUBLIC_WEB_URL is set) so a family head can share it with family members
+ *       who don't have the app.
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200: { description: Elections }
+ * /member-user/elections/{id}:
+ *   get:
+ *     summary: An election and its ballot
+ *     tags: [Member User]
+ *     description: |
+ *       The election, my voting state (eligible, hasVoted, votedAt, myChoices, canVote) and, when I can vote or
+ *       have voted, every candidate (id, name, nameMl, memberCode, familyId, familyName, familyCode, gender, age)
+ *       and the families (for a family filter). There are no nominations: every eligible member is a candidate,
+ *       including me. Choose 1 to `slots` candidates.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: Election with ballot }
+ *       404: { description: Not found }
+ * /member-user/elections/{id}/vote:
+ *   post:
+ *     summary: Vote
+ *     tags: [Member User]
+ *     description: One vote per member; it can't be changed.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [candidateIds]
+ *             properties:
+ *               candidateIds: { type: array, items: { type: string }, description: '1 to slots distinct candidate ids' }
+ *     responses:
+ *       201: { description: Vote recorded }
+ *       400: { description: Too many / unknown choices }
+ *       403: { description: Not on the voter list }
+ *       409: { description: Already voted / voting closed }
+ */
+router.get('/elections', listMyElections);
+router.get('/elections/:id', electionIdValidation, validationHandler, getMyElection);
+router.post('/elections/:id/vote', electionIdValidation, voteBodyValidation, validationHandler, voteInMyElection);
 
+export default router;

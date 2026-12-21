@@ -258,8 +258,16 @@
     }
   }
 
+  /* A wide field takes the whole row: both columns from `sm` up, the single column on a phone. Spanning 2 on a
+   * phone added a second, implicit column to the 1-column grid and crushed the fields beside it to a sliver. */
   .form-modal-double form .grid > [class*='col-span-'] {
-    grid-column: span 2 / span 2 !important;
+    grid-column: span 1 / span 1 !important;
+  }
+
+  @media (min-width: 640px) {
+    .form-modal-double form .grid > [class*='col-span-'] {
+      grid-column: span 2 / span 2 !important;
+    }
   }
 
   /* A create/edit form sits in a modal that has its own close control: no page Back button there. */

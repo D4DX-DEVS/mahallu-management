@@ -181,7 +181,12 @@ const paymentBase = [
   optionalText('remarks', 'remarks', 300),
 ];
 
-export const varisangyaPaymentValidation = [...paymentBase];
+export const varisangyaPaymentValidation = [
+  ...paymentBase,
+  body('payFor').optional({ values: 'falsy' }).isIn(['family', 'personal']).withMessage('Please choose family or personal varisangya.'),
+  body('periodFrom').optional({ values: 'falsy' }).isString().bail().matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('Please choose a valid month (YYYY-MM).'),
+  body('periodTo').optional({ values: 'falsy' }).isString().bail().matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('Please choose a valid month (YYYY-MM).'),
+];
 
 export const zakatPaymentValidation = [
   ...paymentBase,
