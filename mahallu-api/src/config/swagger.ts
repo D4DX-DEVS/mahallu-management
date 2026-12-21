@@ -526,7 +526,7 @@ All responses follow this format:
       },
       CreateMemberRequest: {
         type: 'object',
-        required: ['name', 'familyId', 'familyName'],
+        required: ['name', 'nameMl', 'familyId', 'familyName', 'dateOfBirth', 'phone', 'gender'],
         properties: {
           name: {
             type: 'string',

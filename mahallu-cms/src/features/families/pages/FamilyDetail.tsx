@@ -11,6 +11,7 @@ import Table from '@/components/ui/Table';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import BulkImportCsv, { ColumnSpec } from '@/components/BulkImportCsv';
 import { normalizeGenderCell } from '@/features/members/memberGender';
+import { normalizeDateOfBirthCell, normalizePhoneCell } from '@/features/members/memberRequired';
 import { TableColumn } from '@/types';
 import { ROUTES } from '@/constants/routes';
 import { familyService } from '@/services/familyService';
@@ -24,18 +25,20 @@ import { toTitleCase } from '@/utils/format';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import StatusBadge from '@/components/ui/StatusBadge';
 
+// The personal details are required, as on the New member form; the age is worked out from the date of birth.
 const MEMBER_COLUMNS: ColumnSpec[] = [
   { key: 'name', label: 'Name', required: true },
-  { key: 'nameMl', label: 'Name (Malayalam)' },
+  { key: 'nameMl', label: 'Name (Malayalam)', required: true },
   { key: 'gender', label: 'Gender', required: true, normalize: normalizeGenderCell },
-  { key: 'age', label: 'Age' },
+  { key: 'dateOfBirth', label: 'Date of Birth', required: true, normalize: normalizeDateOfBirthCell },
+  { key: 'phone', label: 'Phone', required: true, normalize: normalizePhoneCell },
   { key: 'maritalStatus', label: 'Marital Status' },
   { key: 'education', label: 'Education' },
   { key: 'occupation', label: 'Occupation' },
 ];
 
 const MEMBER_TEMPLATE =
-  'name,nameMl,gender,age,maritalStatus,education,occupation\nAhmed Ali,അഹമ്മദ് അലി,male,30,married,Bachelor,Engineer\nFatima Ahmed,ഫാറ്റിമ അഹമ്മദ്,female,28,married,Bachelor,Homemaker\n';
+  'name,nameMl,gender,dateOfBirth,phone,maritalStatus,education,occupation\nAhmed Ali,അഹമ്മദ് അലി,male,14-05-1995,9876543210,married,Bachelor,Engineer\nFatima Ahmed,ഫാറ്റിമ അഹമ്മദ്,female,02-11-1997,9876543210,married,Bachelor,Homemaker\n';
 
 export default function FamilyDetail() {
   const { id } = useParams<{ id: string }>();

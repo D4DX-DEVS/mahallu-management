@@ -9,7 +9,14 @@ export const createMemberValidation = [
     .withMessage('Please enter the name.')
     .isLength({ min: 2, max: 100 })
     .withMessage('Please keep the name between 2 and 100 characters.'),
-  body('nameMl').optional().trim(),
+  // A new member's personal details are all required: name in Malayalam, date of birth, phone and gender.
+  // Editing an older member who lacks some of them is not affected (updateMemberValidation).
+  body('nameMl')
+    .trim()
+    .notEmpty()
+    .withMessage('Please enter the name in Malayalam.')
+    .isLength({ max: 200 })
+    .withMessage('Please keep the name in Malayalam to 200 characters or less.'),
   body('familyId')
     .notEmpty()
     .withMessage('Please select the family ID.')
@@ -25,14 +32,17 @@ export const createMemberValidation = [
     .isInt({ min: 0, max: 150 })
     .withMessage('Please enter an age between 0 and 150.'),
   body('dateOfBirth')
-    .optional({ values: 'falsy' })
+    .trim()
+    .notEmpty()
+    .withMessage('Please choose the date of birth.')
+    .bail()
     .isISO8601()
     .withMessage('Please choose a valid date of birth.')
     .custom((value) => {
       if (isFutureDate(value)) throw new Error('Date of birth cannot be in the future');
       return true;
     }),
-  // Required on a new member: counts by gender (Male + Female) must add up to the total.
+  // Counts by gender (Male + Female) must add up to the total.
   body('gender').trim().notEmpty().withMessage('Please choose the gender.'),
   validCategoryValue('gender', 'gender'),
   validCategoryValue('blood_group', 'bloodGroup'),
@@ -42,9 +52,12 @@ export const createMemberValidation = [
     .trim()
     .isLength({ max: 500 })
     .withMessage('Please keep the health details to 500 characters or less.'),
+  // Phone numbers need not be unique: a child can be recorded with a parent's number.
   body('phone')
-    .optional()
     .trim()
+    .notEmpty()
+    .withMessage('Please enter the phone number.')
+    .bail()
     .matches(/^[0-9]{10}$/)
     .withMessage('Please enter a 10-digit phone number.'),
   body('education').optional().trim().isLength({ max: 150 }).withMessage('Please keep the education to 150 characters or less.'),

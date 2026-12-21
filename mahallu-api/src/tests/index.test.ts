@@ -52,6 +52,7 @@ import './impersonation.test';
 import './indexPreflight.test';
 import './inputValidation.test';
 import './memberGenderRequired.test';
+import './memberPersonalDetails.test';
 import './memberBloodGroupFilter.test';
 import './memberFamilySort.test';
 import './instituteAccess.test';

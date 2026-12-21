@@ -164,7 +164,7 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  *                 maxItems: 500
  *                 items:
  *                   type: object
- *                   required: [name]
+ *                   required: [name, nameMl, gender, dateOfBirth, phone]
  *                   properties:
  *                     name:
  *                       type: string
@@ -173,8 +173,13 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  *                     gender:
  *                       type: string
  *                       enum: [male, female]
- *                     age:
- *                       type: integer
+ *                     dateOfBirth:
+ *                       type: string
+ *                       format: date
+ *                       description: YYYY-MM-DD, not in the future; the age is worked out from it
+ *                     phone:
+ *                       type: string
+ *                       description: 10 digits
  *                     maritalStatus:
  *                       type: string
  *                       enum: [single, married, divorced, widowed]
@@ -253,18 +258,23 @@ router.get('/:id', getMemberValidation, validationHandler, getMemberById);
  *             $ref: '#/components/schemas/CreateMemberRequest'
  *           examples:
  *             basicMember:
- *               summary: Create basic member
+ *               summary: Create a member with the required details
  *               value:
  *                 name: 'Ahmed Ali'
+ *                 nameMl: 'അഹമ്മദ് അലി'
  *                 familyId: '507f1f77bcf86cd799439013'
  *                 familyName: 'Al-Hamd House'
+ *                 dateOfBirth: '1990-05-14'
+ *                 phone: '9876543210'
+ *                 gender: 'male'
  *             completeMember:
  *               summary: Create member with all details
  *               value:
  *                 name: 'Ahmed Ali'
+ *                 nameMl: 'അഹമ്മദ് അലി'
  *                 familyId: '507f1f77bcf86cd799439013'
  *                 familyName: 'Al-Hamd House'
- *                 age: 25
+ *                 dateOfBirth: '2001-02-20'
  *                 gender: 'male'
  *                 bloodGroup: 'O +ve'
  *                 healthStatus: 'Healthy'
