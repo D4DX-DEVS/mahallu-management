@@ -22,10 +22,7 @@ export const createMemberValidation = [
     .withMessage('Please select the family ID.')
     .isMongoId()
     .withMessage('Please select a valid family.'),
-  body('familyName')
-    .trim()
-    .notEmpty()
-    .withMessage('Please select the family name.'),
+  body('familyName').optional().trim(),
   body('mahallId').optional().trim(),
   body('age')
     .optional()

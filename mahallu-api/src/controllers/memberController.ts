@@ -165,7 +165,7 @@ export const getMemberById = async (req: AuthRequest, res: Response) => {
 
 export const createMember = async (req: AuthRequest, res: Response) => {
   try {
-    const { familyId, familyName, ...rest } = req.body;
+    const { familyId, familyName: sentFamilyName, ...rest } = req.body;
     const memberData = normalizeMemberFields(rest);
 
     // The Mahallu comes from the server-derived identity; a non-super user with none is refused.
@@ -200,11 +200,6 @@ export const createMember = async (req: AuthRequest, res: Response) => {
         });
       }
 
-      // Use family's houseName if familyName not provided
-      if (!familyName) {
-        memberData.familyName = family.houseName;
-      }
-
       // Restrict: a family can only have one family head
       if (memberData.isFamilyHead) {
         const existingHead = await Member.findOne({
@@ -221,6 +216,8 @@ export const createMember = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    // Use family's houseName if familyName not provided
+    const familyName = sentFamilyName || family?.houseName;
     if (!familyName) {
       return res.status(400).json({
         success: false,

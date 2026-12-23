@@ -16,10 +16,10 @@ describe('[isolated] memberPersonalDetails', () => {
   const FIELDS = ['nameMl', 'dateOfBirth', 'phone'];
   const COMPLETE = { name: 'Ahmed Ali', nameMl: 'അഹമ്മദ് അലി', dateOfBirth: '1990-05-14', phone: '9876543210' };
 
-  /** Messages from the create-member checks of these three fields (the others need a database). */
-  const messages = async (body: Record<string, unknown>) => {
+  /** Messages from the create-member checks of these fields, by default the three (the others need a database). */
+  const messages = async (body: Record<string, unknown>, fields = FIELDS) => {
     const req: any = { body, query: {}, params: {}, headers: {} };
-    for (const chain of createMemberValidation.filter((c: any) => FIELDS.some((f) => (c.builder?.build?.().fields ?? []).includes(f)))) {
+    for (const chain of createMemberValidation.filter((c: any) => fields.some((f) => (c.builder?.build?.().fields ?? []).includes(f)))) {
       await (chain as any).run(req);
     }
     return validationResult(req).array().map((e: any) => e.msg as string);
@@ -27,6 +27,10 @@ describe('[isolated] memberPersonalDetails', () => {
 
   test('a new member with all three passes', async () => {
     assert.deepEqual(await messages(COMPLETE), []);
+  });
+
+  test('the family name is not asked for: the server knows it from the family', async () => {
+    assert.deepEqual(await messages(COMPLETE, ['familyName']), []);
   });
 
   test('each one missing or blank is refused with its own message', async () => {

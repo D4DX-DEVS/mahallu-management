@@ -252,9 +252,10 @@ export default function EditMember() {
     (async () => {
       try {
         // Every family and institute, not just the API's default page of 10 of each.
+        // A survey user may not list institutes: that must not cost them the families.
         const [allFamilies, allInstitutes] = await Promise.all([
           fetchAllPages((p) => familyService.getAll(p)),
-          fetchAllPages((p) => instituteService.getAll(p)),
+          fetchAllPages((p) => instituteService.getAll(p)).catch(() => []),
         ]);
         if (cancelled) return;
         setFamilies(allFamilies);
