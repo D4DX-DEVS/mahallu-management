@@ -71,10 +71,11 @@ export const memberService = {
     return response.data;
   },
 
-  bulkImportMembers: async (familyId: string, members: Array<Record<string, any>>) => {
-    const response = await api.post<{ success: boolean; data: { imported: number } }>(
+  /** `familyId` null: each row names its own family. */
+  bulkImportMembers: async (familyId: string | null, members: Array<Record<string, any>>, options: { dryRun?: boolean } = {}) => {
+    const response = await api.post<{ success: boolean; data: { imported: number; signInsFailed?: number } }>(
       '/members/bulk-import',
-      { familyId, members }
+      { ...(familyId ? { familyId } : {}), members, ...options }
     );
     return response.data.data;
   },
