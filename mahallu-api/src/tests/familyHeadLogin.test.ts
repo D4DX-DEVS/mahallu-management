@@ -123,6 +123,21 @@ test('creating a family head creates their sign-in: phone number as the name, a 
   });
 });
 
+test('a survey user adds a head and a member by family alone: the family name comes from the family record', async () => {
+  await withWorld({}, async (w) => {
+    const survey = { user: { _id: oid(), role: 'survey', tenantId: TENANT, name: 'Survey' } };
+    const head = await call(createMember, admin({ ...survey, body: headBody({ familyName: undefined }) }));
+    assert.equal(head.status, 201, JSON.stringify(head.body));
+    assert.equal(head.body.memberUserCreated, true);
+    const member = await call(
+      createMember,
+      admin({ ...survey, body: headBody({ name: 'Aisha', familyName: undefined, isFamilyHead: false, phone: '9000000012' }) })
+    );
+    assert.equal(member.status, 201, JSON.stringify(member.body));
+    assert.deepEqual(w.members.store.find({}).map((m: any) => m.familyName), ['Kallingal', 'Kallingal']);
+  });
+});
+
 test('a family head must have a phone number', async () => {
   await withWorld({}, async (w) => {
     const reply = await call(createMember, admin({ body: headBody({ phone: undefined }) }));

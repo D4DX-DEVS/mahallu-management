@@ -36,7 +36,6 @@ import { memberService } from '@/services/memberService';
 import { familyService } from '@/services/familyService';
 import { tenantService } from '@/services/tenantService';
 import { instituteService } from '@/services/instituteService';
-import { facilityService } from '@/services/surveyService';
 import { fetchAllPages } from '@/services/api';
 import { Family } from '@/types';
 import { useAuthStore } from '@/store/authStore';
@@ -93,13 +92,12 @@ type MemberFormData = z.infer<typeof memberSchemaShape>;
 
 export default function CreateMember() {
   const navigate = useNavigate();
-  const { isSuperAdmin } = useAuthStore();
+  const { user, isSuperAdmin } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [families, setFamilies] = useState<Family[]>([]);
   const [loadingFamilies, setLoadingFamilies] = useState(true);
   const [educationOptions, setEducationOptions] = useState<string[]>([]);
   const [institutes, setInstitutes] = useState<any[]>([]);
-  const [facilities, setFacilities] = useState<any[]>([]);
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [addFamilyOpen, setAddFamilyOpen] = useState(false);
   const [studyPlace, setStudyPlace] = useState('');
@@ -161,15 +159,14 @@ export default function CreateMember() {
   const fetchFamilies = async () => {
     try {
       setLoadingFamilies(true);
-      // Every family, institute and facility, not just the API's default page of 10 of each.
-      const [allFamilies, allInstitutes, allFacilities] = await Promise.all([
+      // Every family and institute, not just the API's default page of 10 of each.
+      // A survey user may not list institutes: that must not cost them the families.
+      const [allFamilies, allInstitutes] = await Promise.all([
         fetchAllPages((p) => familyService.getAll(p)),
-        fetchAllPages((p) => instituteService.getAll(p)),
-        fetchAllPages((p) => facilityService.getAll(p)),
+        fetchAllPages((p) => instituteService.getAll(p)).catch(() => []),
       ]);
       setFamilies(allFamilies);
       setInstitutes(allInstitutes);
-      setFacilities(allFacilities);
 
       const { currentTenantId, user } = useAuthStore.getState();
       const tid = extractTenantId(user, currentTenantId);
@@ -223,14 +220,15 @@ export default function CreateMember() {
         ...normalizeConditionalFields(data),
       };
       const created = await memberService.create(memberData);
-      if (data.isFamilyHead) {
+      if (data.isFamilyHead && (isSuperAdmin || user?.role === 'mahall')) {
         // A family head gets a sign-in: land on their page, where it is shown and can be shared.
         toast.success('Family head saved. Their sign-in details are ready to share.');
         navigate(ROUTES.MEMBERS.DETAIL(created.id));
         return;
       }
       // Creating a family toasts; creating a member used to navigate silently.
-      toast.success('Member saved');
+      // Only the Mahallu admin sees a head's sign-in details (MemberDetail), so a survey user is told who has them.
+      toast.success(data.isFamilyHead ? 'Family head saved. The Mahallu admin can share their sign-in details.' : 'Member saved');
       navigate(returnPath);
     } catch (err: any) {
       setError(errorMessage(err, { action: 'save this member' }));

@@ -18,6 +18,7 @@ import { familyService } from '@/services/familyService';
 import { memberService } from '@/services/memberService';
 import { Family, Member } from '@/types';
 import { formatDate } from '@/utils/format';
+import { useAuthStore } from '@/store/authStore';
 import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage, pluralise } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
@@ -55,6 +56,9 @@ export default function FamilyDetail() {
     null
   );
   const [deletingMember, setDeletingMember] = useState(false);
+  /* The API takes a bulk import from the Mahallu admin and the super admin only. */
+  const { user, isSuperAdmin } = useAuthStore();
+  const canImport = isSuperAdmin || user?.role === 'mahall';
 
   useEffect(() => {
     if (id) {
@@ -267,9 +271,11 @@ export default function FamilyDetail() {
             Members <span className="font-normal tabular-nums text-muted-foreground">· {members.length}</span>
           </h2>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setIsImportOpen(true)} icon={<FiUpload />} collapseLabel>
-              Import
-            </Button>
+            {canImport && (
+              <Button size="sm" variant="outline" onClick={() => setIsImportOpen(true)} icon={<FiUpload />} collapseLabel>
+                Import
+              </Button>
+            )}
             {/* The new member belongs to this family: the form opens with it filled in and locked. */}
             <Link to={`${ROUTES.MEMBERS.CREATE}?familyId=${family.id}`}>
               <Button size="sm" icon={<FiPlus />} collapseLabel>Add member</Button>
