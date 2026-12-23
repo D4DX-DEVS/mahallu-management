@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { FiEye, FiEdit2, FiTrash2, FiHome, FiUsers, FiUpload, FiPlus, FiFileText, FiFile } from 'react-icons/fi';
+import { FiEye, FiEdit2, FiTrash2, FiHome, FiUsers, FiPlus, FiFileText, FiFile } from 'react-icons/fi';
 import { RiMenLine, RiWomenLine } from 'react-icons/ri';
 import TableCard from '@/components/ui/TableCard';
 import FilterPanel from '@/components/ui/FilterPanel';
@@ -16,7 +16,8 @@ import Dropdown, { DropdownItem } from '@/components/ui/Dropdown';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import PageHeader from '@/components/layout/PageHeader';
-import BulkImportCsv, { ColumnSpec } from '@/components/BulkImportCsv';
+import ExcelImport from '@/components/ExcelImport';
+import { familyImportColumns } from '../familyImport';
 import { TableColumn, Pagination as PaginationType, SortState } from '@/types';
 import { Family } from '@/types';
 import { ROUTES } from '@/constants/routes';
@@ -29,22 +30,6 @@ import { exportToCSV, exportToPDF } from '@/utils/exportUtils';
 import { toTitleCase } from '@/utils/format';
 import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage, pluralise } from '@/utils/errors';
-
-const FAMILY_COLUMNS: ColumnSpec[] = [
-  { key: 'houseName', label: 'House Name', required: true },
-  { key: 'houseNameMl', label: 'House Name (Malayalam)' },
-  { key: 'familyHead', label: 'Family Head' },
-  { key: 'familyHeadMl', label: 'Family Head (Malayalam)' },
-  { key: 'contactNo', label: 'Contact Number' },
-  { key: 'area', label: 'Area' },
-  { key: 'areaMl', label: 'Area (Malayalam)' },
-  { key: 'place', label: 'Address' },
-  { key: 'placeMl', label: 'Place (Malayalam)' },
-  { key: 'varisangyaGrade', label: 'Varisangya Grade' },
-];
-
-const FAMILY_TEMPLATE =
-  'houseName,houseNameMl,familyHead,familyHeadMl,contactNo,area,areaMl,place,placeMl,varisangyaGrade\nAl-Hamd House,അൽ-ഹാമ്ദ് വീട്,Ahmed Ali,അഹമ്മദ് അലി,9876543210,Area A,ഏരിയ എ,Calicut,കാലിക്കറ്റ്,Grade A\n';
 
 /**
  * Family delete is a hard delete on the API and does not cascade, so members
@@ -81,7 +66,6 @@ export default function FamiliesList() {
   const [pagination, setPagination] = useState<PaginationType | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [memberStats, setMemberStats] = useState({ totalMembers: 0, maleCount: 0, femaleCount: 0 });
-  const [isImportOpen, setIsImportOpen] = useState(false);
   const [deleting, setDeleting] = useState<Family | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [globalAreaOptions, setGlobalAreaOptions] = useState<string[]>([]);
@@ -309,9 +293,12 @@ export default function FamiliesList() {
         description="Households registered in this mahallu."
         actions={
           <>
-            <Button variant="outline" icon={<FiUpload />} collapseLabel onClick={() => setIsImportOpen(true)}>
-              Import CSV
-            </Button>
+            <ExcelImport
+              entity="families"
+              loadColumns={async (tenantId) => familyImportColumns((await tenantService.getById(tenantId)).settings)}
+              onImport={familyService.bulkImportFamilies}
+              onImported={fetchFamilies}
+            />
             <Link to={ROUTES.FAMILIES.CREATE}>
               <Button icon={<FiPlus />} collapseLabel>
                 New family
@@ -468,16 +455,6 @@ export default function FamiliesList() {
           </>
         )}
       </TableCard>
-
-      <BulkImportCsv
-        title="Import families from CSV"
-        columnSpec={FAMILY_COLUMNS}
-        templateCsv={FAMILY_TEMPLATE}
-        onImport={(rows) => familyService.bulkImportFamilies(rows)}
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        onImported={fetchFamilies}
-      />
 
       <ConfirmDialog
         isOpen={Boolean(deleting)}

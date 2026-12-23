@@ -924,7 +924,8 @@ const importRows = (field: string, label: string, requiredColumn: string) =>
 export const bulkImportFamiliesValidation = [importRows('families', 'families', 'houseName')];
 
 export const bulkImportMembersValidation = [
-  requiredRef('familyId', 'family'),
+  // Without it, each row names its own family (memberController.bulkImportMembers).
+  optionalRef('familyId', 'family'),
   importRows('members', 'members', 'name'),
 ];
 

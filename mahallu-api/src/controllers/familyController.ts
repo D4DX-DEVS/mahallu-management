@@ -12,6 +12,7 @@ import { refBelongsToTenant, stripImmutable } from '../utils/sanitizeUpdate';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
 import { createWithNumber, reserveNumbers } from '../services/numberingService';
 import Cluster from '../models/Cluster';
+import { RowError, cellText, loadChoiceCheck } from '../utils/importRows';
 
 /** The Mahallu a new family is written into: the caller's own; only a super admin may name one in the body. */
 const writeTenantOf = (req: AuthRequest): string | undefined => {
@@ -45,6 +46,8 @@ export const getAllFamilies = async (req: AuthRequest, res: Response) => {
     const sort: any = {};
     if (sortBy === 'mahallId') sort.mahallId = 1;
     else sort.createdAt = -1;
+    // Imported families share one createdAt: without a tie-break, pages repeat some and skip others.
+    sort._id = -1;
 
     const [families, total] = await Promise.all([
       Family.find(query)
@@ -202,7 +205,16 @@ export const getFamilyStats = async (req: AuthRequest, res: Response) => {
   }
 };
 
-/** Bulk import families (CSV parsed client-side into a JSON array). Max 500 rows. */
+const FAMILY_IMPORT_CHOICES = {
+  economicStatus: { category: 'economic_status', label: 'economic status' },
+  housingType: { category: 'housing_type', label: 'housing type' },
+};
+const WELFARE_STATUSES = ['none', 'receiving', 'applied', 'needs_review'];
+
+/**
+ * Bulk import families (the Excel/CSV file is parsed client-side into a JSON array). Max 500 rows; nothing is
+ * saved when any row is refused. With `dryRun: true` the rows are only checked.
+ */
 export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
   try {
     const { families } = req.body;
@@ -213,7 +225,7 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'You can import up to 500 families at a time. Please split the file.' });
     }
 
-    const errors: { row: number; message: string }[] = [];
+    const errors: RowError[] = [];
     const docs: any[] = [];
 
     const tenantId = writeTenantOf(req);
@@ -221,9 +233,21 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
     }
 
+    const invalidChoice = await loadChoiceCheck(families, FAMILY_IMPORT_CHOICES);
+
     families.forEach((f: any, i: number) => {
       if (!f.houseName || typeof f.houseName !== 'string' || !f.houseName.trim()) {
         errors.push({ row: i + 1, message: 'Please enter the house name.' });
+        return;
+      }
+      const badChoice = invalidChoice(f);
+      if (badChoice) {
+        errors.push({ row: i + 1, message: `Please choose a valid ${badChoice}.` });
+        return;
+      }
+      const welfareStatus = cellText(f.welfareStatus);
+      if (welfareStatus && !WELFARE_STATUSES.includes(welfareStatus)) {
+        errors.push({ row: i + 1, message: 'Please choose a valid welfare status.' });
         return;
       }
 
@@ -238,6 +262,12 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
         place: f.place || undefined,
         placeMl: f.placeMl || f.place_ml || undefined,
         varisangyaGrade: f.varisangyaGrade || f.varisangyaGrade_grade || undefined,
+        houseNo: cellText(f.houseNo),
+        wardNumber: cellText(f.wardNumber),
+        economicStatus: cellText(f.economicStatus),
+        welfareStatus,
+        housingType: cellText(f.housingType),
+        specialRequirements: cellText(f.specialRequirements),
         tenantId,
         status: 'approved',
       });
@@ -246,6 +276,8 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
     if (errors.length) {
       return res.status(400).json({ success: false, message: 'Some details are missing or incorrect. Please check the form and try again.', errors });
     }
+
+    if (req.body.dryRun === true) return res.json({ success: true, data: { imported: 0 } });
 
     // Reserve one block of consecutive ids from the atomic counter (after validation, so a rejected
     // file burns no numbers). A block that overlaps an id already in use is discarded for a new one.

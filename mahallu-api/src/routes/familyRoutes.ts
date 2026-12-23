@@ -68,7 +68,8 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *     summary: Bulk import families
  *     tags: [Families]
  *     description: |
- *       Import up to 500 families at once (CSV parsed client-side into JSON rows).
+ *       Import up to 500 families at once (the Excel/CSV file is parsed client-side into JSON rows).
+ *       Nothing is saved when any row is refused.
  *       **Access:** Super Admin, Mahall Admin
  *     security:
  *       - bearerAuth: []
@@ -80,6 +81,9 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *             type: object
  *             required: [families]
  *             properties:
+ *               dryRun:
+ *                 type: boolean
+ *                 description: Only check the rows; nothing is saved
  *               families:
  *                 type: array
  *                 maxItems: 500
@@ -106,6 +110,18 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *                     placeMl:
  *                       type: string
  *                     varisangyaGrade:
+ *                       type: string
+ *                     houseNo:
+ *                       type: string
+ *                     wardNumber:
+ *                       type: string
+ *                     economicStatus:
+ *                       type: string
+ *                     welfareStatus:
+ *                       type: string
+ *                     housingType:
+ *                       type: string
+ *                     specialRequirements:
  *                       type: string
  *     responses:
  *       201:

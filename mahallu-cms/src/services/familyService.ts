@@ -86,10 +86,10 @@ export const familyService = {
     return response.data;
   },
 
-  bulkImportFamilies: async (families: Array<Record<string, any>>) => {
+  bulkImportFamilies: async (families: Array<Record<string, any>>, options: { dryRun?: boolean } = {}) => {
     const response = await api.post<{ success: boolean; data: { imported: number } }>(
       '/families/bulk-import',
-      { families }
+      { families, ...options }
     );
     return response.data.data;
   },

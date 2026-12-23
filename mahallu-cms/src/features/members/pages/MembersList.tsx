@@ -28,6 +28,9 @@ import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import { toTitleCase } from '@/utils/format';
 import PageHeader from '@/components/layout/PageHeader';
+import ExcelImport from '@/components/ExcelImport';
+import { checkMemberRows, memberImportColumns } from '../memberImport';
+import { tenantService } from '@/services/tenantService';
 import { logError } from '@/utils/safeLog';
 
 export default function MembersList() {
@@ -83,12 +86,26 @@ export default function MembersList() {
     setSelectedIds([]);
   }, [debouncedSearch, sortBy, activeTab, genderFilter, currentPage]);
 
-  useEffect(() => {
+  const fetchStats = () => {
     familyService
       .getStats()
       .then((stats) => stats && setMemberStats(stats))
       .catch(() => undefined);
-  }, []);
+  };
+  useEffect(fetchStats, []);
+
+  /** Every row of the Excel names its family, so there is nothing to fill in before the families exist. */
+  const loadImportColumns = async (tenantId: string) => {
+    const [families, tenant] = await Promise.all([
+      fetchAllPages((page) => familyService.getAll(page)),
+      tenantService.getById(tenantId),
+    ]);
+    if (families.length === 0) {
+      toast.info('Add the families first. Every member belongs to a family.');
+      return null;
+    }
+    return memberImportColumns(families, tenant.settings?.educationOptions);
+  };
 
   const fetchMembers = async () => {
     try {
@@ -237,9 +254,18 @@ export default function MembersList() {
         title="Members"
         description="People registered across all families"
         actions={
-          <Link to={ROUTES.MEMBERS.CREATE}>
-            <Button icon={<FiPlus />} collapseLabel>New member</Button>
-          </Link>
+          <>
+            <ExcelImport
+              entity="members"
+              loadColumns={loadImportColumns}
+              checkRows={checkMemberRows}
+              onImport={(rows, options) => memberService.bulkImportMembers(null, rows, options)}
+              onImported={() => { fetchMembers(); fetchStats(); }}
+            />
+            <Link to={ROUTES.MEMBERS.CREATE}>
+              <Button icon={<FiPlus />} collapseLabel>New member</Button>
+            </Link>
+          </>
         }
       />
 
