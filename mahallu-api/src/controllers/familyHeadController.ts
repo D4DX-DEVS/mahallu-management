@@ -18,16 +18,15 @@ const NOT_HEAD = 'Only the head of a family can add family members.';
  * A Family Head adds a person to their OWN family. Everything that decides where the person lands
  * comes from the head's own record on the server (their family, their Mahallu); the body can only
  * describe the person. A body that names a family, a Mahallu, a status or `isFamilyHead` has those
- * fields ignored, so a head can neither reach another family nor make someone else a head.
+ * fields ignored, so a head can neither reach another family nor make someone else a head. The welfare
+ * flags (orphan, widow, zakat, job seeker, volunteer) are the Mahallu admin's and are ignored too.
  *
- * Rules it keeps from the admin flow (memberController.createMember):
- *  - the member id is the next FID-n of the family, from the same atomic counter;
- *  - a person with a phone number gets a linked member account that signs in with an OTP to that
- *    number. No password is created or shown: members have no password sign-in.
+ * Rule it keeps from the admin flow (memberController.createMember):
+ *  - the member id is the next FID-n of the family, from the same atomic counter.
  * Rules it adds:
  *  - the family must be approved (a family still waiting for approval cannot grow);
  *  - the same person is not added twice (retried or double-submitted requests answer 409);
- *  - the member and their account are created together or not at all.
+ *  - the member gets no sign-in: among a family's members only the head signs in.
  */
 export const createFamilyMember = async (req: AuthRequest, res: Response) => {
   try {
@@ -61,7 +60,10 @@ export const createFamilyMember = async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const { name, nameMl, gender, dateOfBirth, bloodGroup, relationship, relationshipOther, maritalStatus, phone } = req.body;
+    const {
+      name, nameMl, gender, dateOfBirth, bloodGroup, relationship, relationshipOther, maritalStatus, marriageCount, phone,
+      healthStatus, healthNotes, education, externalInstitution, occupation, occupationSector, monthlyIncomeRange, skills,
+    } = req.body;
     const personName = String(name).trim();
 
     // The same person twice in one family: same name (any case) and the same date of birth, or both without one.
@@ -99,7 +101,16 @@ export const createFamilyMember = async (req: AuthRequest, res: Response) => {
               ...(bloodGroup ? { bloodGroup } : {}),
               ...(relationship ? { relationship, relationshipOther: relationship === 'other' ? relationshipOther || '' : '' } : {}),
               ...(maritalStatus ? { maritalStatus } : {}),
+              ...(maritalStatus && maritalStatus !== 'single' && marriageCount ? { marriageCount } : {}),
               ...(phone ? { phone } : {}),
+              ...(healthStatus ? { healthStatus } : {}),
+              ...(healthStatus && healthStatus !== 'healthy' && healthNotes ? { healthNotes } : {}),
+              ...(education ? { education } : {}),
+              ...(externalInstitution ? { externalInstitution } : {}),
+              ...(occupation ? { occupation } : {}),
+              ...(occupationSector ? { occupationSector } : {}),
+              ...(monthlyIncomeRange ? { monthlyIncomeRange } : {}),
+              ...(skills?.length ? { skills } : {}),
               isFamilyHead: false,
               status: 'active',
             });

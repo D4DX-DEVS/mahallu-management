@@ -9,7 +9,7 @@ export interface ImportFamily {
   mahallId?: string;
 }
 
-const DEFAULT_EDUCATION = ['Below SSLC', 'SSLC', 'Plus Two', 'Degree', 'Diploma', 'Post Graduation', 'Doctorate', 'MBBS'];
+export const DEFAULT_EDUCATION = ['Below SSLC', 'SSLC', 'Plus Two', 'Degree', 'Diploma', 'Post Graduation', 'Doctorate', 'MBBS'];
 const same = (values: string[]) => values.map((value) => ({ value, label: value }));
 
 /**

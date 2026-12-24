@@ -17,6 +17,7 @@ export interface MemberOverviewResponse {
       mahallId?: string;
       varisangyaGrade?: string;
       contactNo?: string;
+      wardNumber?: string;
       area?: string;
       place?: string;
       status?: string;
@@ -36,6 +37,8 @@ export interface MemberOverviewResponse {
       zakatCount: number;
     };
   };
+  /** The member's own Mahallu. */
+  mahallu?: { educationOptions?: string[] } | null;
   mahalluStatistics: {
     users: number;
     families: number;
@@ -295,13 +298,7 @@ export const memberPortalService = {
   },
 
   /** A Family Head adds a person to their own family; the server picks the family and Mahallu. */
-  addFamilyMember: async (data: {
-    name: string;
-    relationship?: string;
-    gender?: string;
-    dateOfBirth?: string;
-    phone?: string;
-  }) => {
+  addFamilyMember: async (data: Record<string, unknown>) => {
     const response = await api.post<{ success: boolean; message: string; loginAccountCreated: boolean; data: FamilyMember }>(
       '/member-user/family-members',
       data

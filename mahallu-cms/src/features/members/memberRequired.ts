@@ -5,8 +5,8 @@ import { z } from 'zod';
  * the name in Malayalam, the date of birth (the age is worked out from it) and a phone number. The API refuses a
  * new member without them, on POST /members and on the CSV import, so the forms ask for them up front. These
  * rules mirror the API; the API stays the authority. Editing an older member who lacks some of them is not
- * affected: EditMember keeps its own optional fields. Family heads adding members in the member app are not
- * affected either.
+ * affected: EditMember keeps its own optional fields. The member portal's form asks a family head for the same
+ * details, but the API does not insist on them there: installed versions of the mobile app do not send them.
  */
 
 export const NAME_ML_REQUIRED_MESSAGE = 'Please enter the name in Malayalam.';

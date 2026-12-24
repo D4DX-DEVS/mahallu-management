@@ -8,6 +8,7 @@ import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
 import Select from '@/components/ui/Select';
+import Alert from '@/components/ui/Alert';
 import AddFamilyMember from '../components/AddFamilyMember';
 
 const FAMILY_EDITABLE_FIELDS = ['contactNo', 'wardNumber', 'houseNo', 'area', 'place', 'houseName'];
@@ -139,13 +140,27 @@ export default function MemberFamily() {
 
   // The server says whether this member heads their family (a Member id never equals the signed-in User id).
   const isFamilyHead = overview.isFamilyHead === true;
+  // The server refuses new members until then, so say it before a long form is filled in.
+  const awaitingApproval = Boolean(overview.family.details) && overview.family.details?.status !== 'approved';
 
   return (
     <div className="space-y-4 max-w-4xl w-full mx-auto">
       <PageHeader
         title="My Family"
-        actions={overview.isFamilyHead ? <AddFamilyMember onAdded={() => setReloadKey((key) => key + 1)} /> : undefined}
+        actions={
+          isFamilyHead && !awaitingApproval ? (
+            <AddFamilyMember
+              educationOptions={overview.mahallu?.educationOptions}
+              onAdded={() => setReloadKey((key) => key + 1)}
+            />
+          ) : undefined
+        }
       />
+      {isFamilyHead && awaitingApproval && (
+        <Alert variant="info" title="Your family is waiting for approval">
+          You can add family members once your Mahallu admin approves your family.
+        </Alert>
+      )}
       {/* Family Details */}
       {overview.family.details && (
         <Card>
@@ -193,11 +208,11 @@ export default function MemberFamily() {
                     </p>
                   </div>
                 )}
-                {overview.family.details.id && (
+                {overview.family.details.wardNumber && (
                   <div>
                     <p className="text-gray-500 dark:text-gray-400">Ward Number</p>
                     <p className="text-gray-900 dark:text-gray-100 font-medium">
-                      {overview.family.details.id}
+                      {overview.family.details.wardNumber}
                     </p>
                   </div>
                 )}

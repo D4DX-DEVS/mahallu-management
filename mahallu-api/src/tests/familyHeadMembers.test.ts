@@ -248,6 +248,67 @@ test('the member form needs a name, and checks the phone number and date of birt
   }
 });
 
+test("the person's other details are saved, and the welfare flags stay with the admin", async () => {
+  await withWorld({}, async ({ members }) => {
+    const reply = await call(createFamilyMember, asHead({
+      ...person, nameMl: 'ആയിഷ', maritalStatus: 'married', marriageCount: 1, bloodGroup: 'O +ve',
+      healthStatus: 'chronic', healthNotes: 'Asthma', education: 'Degree', externalInstitution: 'Farook College',
+      occupation: 'Teacher', occupationSector: 'private', monthlyIncomeRange: '10k_25k', skills: ['tailoring', 'driving'],
+      isZakatEligible: true, isOrphan: true, isWidow: true, isVolunteer: true, isJobSeeker: true,
+    }));
+    assert.equal(reply.status, 201, JSON.stringify(reply.body));
+    const added = members.store.find({ name: 'Aisha Kallingal' })[0];
+    assert.deepEqual(
+      [added.nameMl, added.maritalStatus, added.marriageCount, added.bloodGroup, added.healthStatus, added.healthNotes, added.education],
+      ['ആയിഷ', 'married', 1, 'O +ve', 'chronic', 'Asthma', 'Degree']
+    );
+    assert.deepEqual(
+      [added.externalInstitution, added.occupation, added.occupationSector, added.monthlyIncomeRange, [...added.skills]],
+      ['Farook College', 'Teacher', 'private', '10k_25k', ['tailoring', 'driving']]
+    );
+    for (const flag of ['isZakatEligible', 'isOrphan', 'isWidow', 'isVolunteer', 'isJobSeeker']) assert.notEqual(added[flag], true, flag);
+  });
+});
+
+test('details that no longer apply are dropped: marriages of a single person, notes of a healthy one', async () => {
+  await withWorld({}, async ({ members }) => {
+    const reply = await call(createFamilyMember, asHead({
+      ...person, maritalStatus: 'single', marriageCount: 2, healthStatus: 'healthy', healthNotes: 'old text',
+    }));
+    assert.equal(reply.status, 201);
+    const added = members.store.find({ name: 'Aisha Kallingal' })[0];
+    assert.ok(!added.marriageCount);
+    assert.equal(added.healthNotes, undefined);
+  });
+});
+
+test('the added details are checked, and the short request of installed mobile apps is still accepted', async () => {
+  const cats = installFake(MasterCategoryValue, [
+    { categoryKey: 'gender', code: 'female', categoryId: oid(), label: 'Female' },
+    { categoryKey: 'occupation_sector', code: 'private', categoryId: oid(), label: 'Private' },
+    { categoryKey: 'monthly_income_range', code: 'none', categoryId: oid(), label: 'No income' },
+  ]);
+  const base = { name: 'Aisha K', gender: 'female' };
+  try {
+    assert.deepEqual(await validate(base), [], 'no Malayalam name, date of birth or phone');
+    assert.deepEqual(
+      await validate({
+        ...base, nameMl: 'ആയിഷ', marriageCount: '1', healthStatus: 'chronic', healthNotes: 'Asthma', education: 'Degree',
+        externalInstitution: 'Farook College', occupation: 'Teacher', occupationSector: 'private', monthlyIncomeRange: 'none', skills: ['tailoring'],
+      }),
+      []
+    );
+    const refused: Array<Record<string, unknown>> = [
+      { healthStatus: 'made-up' }, { healthNotes: 'x'.repeat(501) }, { education: 'x'.repeat(151) }, { occupation: 'x'.repeat(201) },
+      { occupationSector: 'made-up' }, { monthlyIncomeRange: 'made-up' }, { marriageCount: 'two' }, { marriageCount: -1 },
+      { skills: 'tailoring' }, { skills: Array(31).fill('x') }, { skills: ['x'.repeat(101)] }, { skills: [{ $gt: '' }] },
+    ];
+    for (const extra of refused) assert.equal((await validate({ ...base, ...extra })).length > 0, true, JSON.stringify(extra).slice(0, 60));
+  } finally {
+    cats.restore();
+  }
+});
+
 test('the route is member-only and sits behind sign-in', () => {
   const layers: any[] = (memberUserRoutes as any).stack;
   const names = layers.filter((l) => !l.route).map((l) => l.handle);
