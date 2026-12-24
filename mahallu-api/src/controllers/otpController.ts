@@ -13,7 +13,7 @@ import Institute from '../models/Institute';
 import { sendFailure } from '../utils/userMessages';
 import crypto from 'crypto';
 import { getPhoneVariants, maskPhone, samePhone } from '../utils/phone';
-import { isDevelopmentEnvironment } from '../utils/env';
+import { isLocalOtpEnabled } from '../utils/env';
 import { signSessionToken, toPublicUser } from '../utils/sessionToken';
 import { verifyAndConsumeOtp } from '../services/otpService';
 import { HEAD_ONLY_MESSAGE, HEAD_PASSWORD_ONLY_MESSAGE, mayMemberSignIn, maySignIn } from '../services/familyHeadLogin';
@@ -49,8 +49,8 @@ export const signInMethod = async (req: Request, res: Response) => {
 export const sendOTP = async (req: Request, res: Response) => {
   try {
     const { phone } = req.body;
-    // Fail closed: only an explicit development/test NODE_ENV may generate or echo a code locally.
-    const isDevelopment = isDevelopmentEnvironment();
+    // Fail closed: only a development server that also asks for it may generate or echo a code locally.
+    const localOtp = isLocalOtpEnabled();
 
     if (!phone) {
       return res.status(400).json({
@@ -144,7 +144,7 @@ export const sendOTP = async (req: Request, res: Response) => {
       return res.json({
         success: true,
         message: 'OTP sent',
-        ...(isDevelopment && { otp: '123456' }),
+        ...(localOtp && { otp: '123456' }),
       });
     }
     // ────────────────────────────────────────────────────────────────────────────
@@ -215,7 +215,7 @@ export const sendOTP = async (req: Request, res: Response) => {
     let otpCode: string;
     let otp: any;
 
-    if (!isDevelopment) {
+    if (!localOtp) {
       console.info(`[OTP] Sending via DXING to ${maskPhone(normalizedPhone)}`);
 
       // Use DXING's OTP template - DXING will generate and send the OTP
@@ -304,7 +304,7 @@ export const sendOTP = async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'OTP sent',
-      ...(isDevelopment && { otp: otpCode }),
+      ...(localOtp && { otp: otpCode }),
     });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t send the OTP. Please try again.');

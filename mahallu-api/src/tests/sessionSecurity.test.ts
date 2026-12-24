@@ -323,8 +323,9 @@ const captureConsole = async (fn: () => Promise<void>): Promise<string> => {
 
 const PROVIDER_CODE = '654321';
 
-const runSendOtp = async (nodeEnv: string | undefined) => {
+const runSendOtp = async (nodeEnv: string | undefined, devEcho?: string) => {
   const saved = {
+    devEcho: process.env.OTP_DEV_ECHO,
     env: process.env.NODE_ENV,
     find: User.find,
     otpFindOne: OTP.findOne,
@@ -335,6 +336,8 @@ const runSendOtp = async (nodeEnv: string | undefined) => {
   let providerCalls = 0;
   if (nodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = nodeEnv;
+  if (devEcho === undefined) delete process.env.OTP_DEV_ECHO;
+  else process.env.OTP_DEV_ECHO = devEcho;
   (User as any).find = async () => [{ _id: 'u1', status: 'active', phone: '919000000001', role: 'mahall' }];
   (OTP as any).findOne = async () => null;
   (OTP as any).updateMany = async () => ({});
@@ -354,6 +357,8 @@ const runSendOtp = async (nodeEnv: string | undefined) => {
   } finally {
     if (saved.env === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = saved.env;
+    if (saved.devEcho === undefined) delete process.env.OTP_DEV_ECHO;
+    else process.env.OTP_DEV_ECHO = saved.devEcho;
     (User as any).find = saved.find;
     (OTP as any).findOne = saved.otpFindOne;
     (OTP as any).updateMany = saved.updateMany;
@@ -374,9 +379,24 @@ test('OTP FAIL-CLOSED: production-like or unrecognised NODE_ENV values never ret
   }
 });
 
+test('OTP FAIL-CLOSED: NODE_ENV=development alone, or OTP_DEV_ECHO outside development, never returns the OTP', async () => {
+  const cases: Array<[string, string | undefined]> = [
+    ['development', undefined], ['test', undefined], ['development', ''], ['development', 'false'], ['development', '1'],
+    ['production', 'true'], ['staging', 'true'],
+  ];
+  for (const [env, echo] of cases) {
+    const { out, logs, providerCalls } = await runSendOtp(env, echo);
+    const label = `NODE_ENV=${env} OTP_DEV_ECHO=${echo}`;
+    assert.equal(out.status, 200, label);
+    assert.equal(out.body.otp, undefined, `${label} must not echo the OTP`);
+    assert.equal(providerCalls, 1, `${label} must send through the provider`);
+    assert.ok(!logs.includes(PROVIDER_CODE), `${label} must not log the OTP`);
+  }
+});
+
 test('OTP in an explicit development environment is returned in the response but still never logged', async () => {
   for (const env of ['development', 'test']) {
-    const { out, logs, providerCalls } = await runSendOtp(env);
+    const { out, logs, providerCalls } = await runSendOtp(env, 'true');
     assert.equal(out.status, 200);
     assert.match(String(out.body.otp), /^\d{6}$/);
     assert.equal(providerCalls, 0, 'development generates the code locally');
