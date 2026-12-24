@@ -118,6 +118,18 @@ export const sendOtpRateLimiter = limiter(
 );
 
 /**
+ * `POST /auth/sign-in-method` is unauthenticated and tells a Super Admin's number from any other, so it
+ * is counted per address, not per number: walking through numbers must not get a fresh budget each time.
+ */
+export const signInMethodRateLimiter = limiter(
+  'sign-in-method',
+  5 * 60 * 1000,
+  30,
+  () => 'sign-in-method',
+  'Too many attempts. Please wait a few minutes and try again.'
+);
+
+/**
  * Public, unauthenticated certificate lookup: a brake on scripted enumeration of certificate numbers.
  * Counted per client IP: the key is `req.ip` plus a constant, so visitors with different addresses do
  * not share a bucket (there is nothing else to key on). Behind a proxy this needs TRUST_PROXY set

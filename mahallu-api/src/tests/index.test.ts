@@ -121,6 +121,7 @@ import './welfareDisbursement.test';
 import './zakat.test';
 import './zakatIntegrity.test';
 import './memberAppRequests.test';
+import './signInMethod.test';
 import './tenantContact.test';
 import './surveyForms.test';
 import './surveyFormGlobalScope.test';

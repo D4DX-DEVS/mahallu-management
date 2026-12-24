@@ -22,6 +22,25 @@ import { isTenantActive, TENANT_SUSPENDED_MESSAGE } from '../services/tenantStat
 // App Store Review test account — OTP is always 123456 for this number
 const APP_STORE_TEST_PHONE = '918877665544';
 
+/**
+ * The first step of sign-in: does this phone number continue with an OTP or a password?
+ *
+ * Only an active Super Admin account continues with an OTP. Every other number, one with no account
+ * included, is answered 'password', so this says nothing about who else has an account.
+ */
+export const signInMethod = async (req: Request, res: Response) => {
+  try {
+    const superAdmin = await User.findOne({
+      phone: { $in: getPhoneVariants(req.body.phone) },
+      isSuperAdmin: true,
+      status: 'active',
+    }).select('_id');
+    res.json({ success: true, data: { method: superAdmin ? 'otp' : 'password' } });
+  } catch (error: any) {
+    sendFailure(res, error, "We couldn't check that phone number. Please try again.");
+  }
+};
+
 // Generate and send OTP
 export const sendOTP = async (req: Request, res: Response) => {
   try {
