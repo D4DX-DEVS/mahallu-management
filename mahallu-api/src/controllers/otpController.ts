@@ -26,10 +26,14 @@ const APP_STORE_TEST_PHONE = '918877665544';
  * The first step of sign-in: does this phone number continue with an OTP or a password?
  *
  * Only an active Super Admin account continues with an OTP. Every other number, one with no account
- * included, is answered 'password', so this says nothing about who else has an account.
+ * included, is answered 'password', so this says nothing about who else has an account. The App Store
+ * review number signs in with its documented OTP whatever roles it holds.
  */
 export const signInMethod = async (req: Request, res: Response) => {
   try {
+    if (samePhone(req.body.phone, APP_STORE_TEST_PHONE)) {
+      return res.json({ success: true, data: { method: 'otp' } });
+    }
     const superAdmin = await User.findOne({
       phone: { $in: getPhoneVariants(req.body.phone) },
       isSuperAdmin: true,

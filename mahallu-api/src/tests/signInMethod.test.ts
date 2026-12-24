@@ -46,6 +46,10 @@ test('SIGN-IN METHOD: everyone else gets the password step, and an unknown numbe
   }
 });
 
+test('SIGN-IN METHOD: the App Store review number uses its OTP without holding a Super Admin account', async () => {
+  assert.deepEqual(await ask([account('8877665544')], '8877665544'), { method: 'otp' });
+});
+
 test('SIGN-IN METHOD: walking through numbers from one address is stopped', () => {
   const hit = (phone: string) => {
     let status = 200;
