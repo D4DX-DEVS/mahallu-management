@@ -258,6 +258,14 @@ export const menuItems: MenuItem[] = [
         moduleKey: 'families',
       },
       {
+        id: 'unapproved-families',
+        label: 'Unapproved families',
+        icon: RiCheckboxMultipleLine,
+        path: '/families/unapproved',
+        allowedRoles: ADMIN_ROLES,
+        moduleKey: 'families',
+      },
+      {
         id: 'members',
         label: 'Members',
         icon: RiGroupLine,

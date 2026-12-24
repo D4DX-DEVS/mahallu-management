@@ -21,6 +21,9 @@ const writeTenantOf = (req: AuthRequest): string | undefined => {
   return isValidId(text) ? text : undefined;
 };
 
+/** Only these decide whether a family is approved; a survey or institute user registers and edits families. */
+const canApproveFamilies = (req: AuthRequest): boolean => req.isSuperAdmin === true || req.user?.role === 'mahall';
+
 export const getAllFamilies = async (req: AuthRequest, res: Response) => {
   try {
     const { status, search, area, sortBy, tenantId } = req.query;
@@ -33,7 +36,8 @@ export const getAllFamilies = async (req: AuthRequest, res: Response) => {
     if (!scopeFilter) return;
     Object.assign(query, scopeFilter);
 
-    if (status) query.status = status;
+    // One status, or several separated by commas (the approval page asks for pending,unapproved).
+    if (status) query.status = { $in: String(status).split(',') };
     if (area) query.area = area;
     if (search) {
       query.$or = [
@@ -110,8 +114,12 @@ export const createFamily = async (req: AuthRequest, res: Response) => {
     // the atomic per-Mahallu counter, so concurrent creates (and deletes) can never be handed the same
     // number. If the database still reports the id as taken (unique index on tenantId + mahallId), the
     // next number is used.
+    // A family the Mahallu admin enters needs no second approval (the Excel import works the same way).
+    // One registered by a survey or institute user waits for the admin, whatever the request says.
+    const status = canApproveFamilies(req) ? req.body.status || 'approved' : 'pending';
+
     const family = await createWithNumber('family_id', tenantId, async (mahallId) => {
-      const doc = new Family({ ...stripImmutable(req.body), tenantId, mahallId });
+      const doc = new Family({ ...stripImmutable(req.body), status, tenantId, mahallId });
       await doc.save();
       return doc;
     });
@@ -139,6 +147,14 @@ export const updateFamily = async (req: AuthRequest, res: Response) => {
     const { tenantId: _ignoredTenantId, ...updateData } = req.body;
     if (req.isSuperAdmin && req.body.tenantId) {
       updateData.tenantId = req.body.tenantId;
+    }
+
+    // An edit that sends the current status back is fine; changing it is the admin's decision.
+    if (updateData.status !== undefined && !canApproveFamilies(req)) {
+      if (updateData.status !== (existingFamily.status || 'pending')) {
+        return res.status(403).json({ success: false, message: 'Only the Mahallu admin can approve a family or change its status.' });
+      }
+      delete updateData.status;
     }
 
     // A cluster link must stay inside the family's own Mahallu.

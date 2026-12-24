@@ -47,7 +47,8 @@ router.use(allowRoles(['super_admin', 'mahall', 'survey', 'institute']));
  *         schema: { type: string }
  *       - in: query
  *         name: status
- *         schema: { type: string, enum: [approved, unapproved, pending] }
+ *         description: approved, unapproved or pending; several can be given separated by commas
+ *         schema: { type: string }
  *       - in: query
  *         name: page
  *         schema: { type: integer }
@@ -237,7 +238,7 @@ router.post('/', createFamilyValidation, validationHandler, createFamily);
  *   put:
  *     summary: Update family
  *     tags: [Families]
- *     description: Update family details
+ *     description: Update family details. Only the Mahallu admin or a super admin may change `status`; anyone else gets a 403.
  *     security:
  *       - bearerAuth: []
  *     parameters:
