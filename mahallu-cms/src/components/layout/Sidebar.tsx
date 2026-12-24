@@ -95,6 +95,7 @@ const MENU_GROUPS: Record<string, Record<string, string>> = {
   'member-apply': { 'member-noc-request': 'Requests', 'member-nikah-request': 'Requests', 'member-death-request': 'Requests' },
   community: {
     families: 'People & registers',
+    'unapproved-families': 'People & registers',
     members: 'People & registers',
     registers: 'People & registers',
     // Not "Survey": a group named "Survey" holding a row named "Survey" read as one label printed twice.

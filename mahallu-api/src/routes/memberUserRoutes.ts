@@ -119,11 +119,37 @@ router.put('/profile', updateOwnProfileValidation, validationHandler, updateOwnP
  *     tags: [Member User]
  *     description: |
  *       A Family Head adds a person to their own family. The family, Mahallu and status come from the
- *       server; only the person's details are read. A person with a phone number gets a linked member
- *       account that signs in with an OTP (no password is created). The family must be approved.
+ *       server; only the person's details are read. The person gets no sign-in: only the head signs in.
+ *       The family must be approved.
  *       **Access:** the Family Head only
  *     security:
  *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, gender]
+ *             properties:
+ *               name: { type: string }
+ *               nameMl: { type: string }
+ *               gender: { type: string }
+ *               dateOfBirth: { type: string, format: date }
+ *               phone: { type: string, description: '10 digits' }
+ *               relationship: { type: string }
+ *               relationshipOther: { type: string }
+ *               maritalStatus: { type: string }
+ *               marriageCount: { type: integer }
+ *               bloodGroup: { type: string }
+ *               healthStatus: { type: string, enum: [healthy, under_treatment, chronic, disabled, critical, recovering] }
+ *               healthNotes: { type: string }
+ *               education: { type: string }
+ *               externalInstitution: { type: string }
+ *               occupation: { type: string }
+ *               occupationSector: { type: string }
+ *               monthlyIncomeRange: { type: string }
+ *               skills: { type: array, items: { type: string } }
  *     responses:
  *       201:
  *         description: Member added

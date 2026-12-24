@@ -54,7 +54,9 @@ type FamilyFormData = z.infer<typeof familySchema>;
 export default function EditFamily() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { currentTenantId, user } = useAuthStore();
+  const { currentTenantId, user, isSuperAdmin } = useAuthStore();
+  // The API refuses a status change from anyone else.
+  const canApprove = isSuperAdmin || user?.role === 'mahall';
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [grades, setGrades] = useState<Array<{ name: string; amount: number }>>([]);
@@ -133,7 +135,7 @@ export default function EditFamily() {
     try {
       setError(null);
       const cleanedData = Object.fromEntries(
-        Object.entries(data).filter(([key, v]) => !(ENUM_FIELDS.has(key) && v === ''))
+        Object.entries(data).filter(([key, v]) => !(ENUM_FIELDS.has(key) && v === '') && (canApprove || key !== 'status'))
       );
       await familyService.update(id, cleanedData);
       toast.success('Family updated');
@@ -198,7 +200,9 @@ export default function EditFamily() {
                 disabled
                 className="bg-muted"
               />
-              <Select label="Status" options={statusOptions} value={watch('status') || ''} {...register('status')} />
+              {canApprove && (
+                <Select label="Status" options={statusOptions} value={watch('status') || ''} {...register('status')} />
+              )}
               <Input
                 label="House Name"
                 {...register('houseName')}

@@ -30,12 +30,15 @@ import {
   FinancialSummary,
 } from '@/services/dashboardService';
 import { ROUTES } from '@/constants/routes';
+import { useAuthStore } from '@/store/authStore';
 import { formatDate, toTitleCase } from '@/utils/format';
 import { loadErrorInfo, LoadErrorInfo } from '@/utils/errors';
 import { useChartTheme, tooltipStyle } from '@/utils/chartTheme';
 export default function Dashboard() {
   const navigate = useNavigate();
   const chart = useChartTheme();
+  const { user, isSuperAdmin } = useAuthStore();
+  const canApproveFamilies = isSuperAdmin || user?.role === 'mahall';
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentFamilies, setRecentFamilies] = useState<RecentFamily[]>([]);
   const [activityTimeline, setActivityTimeline] = useState<ActivityTimelineData[]>([]);
@@ -87,7 +90,7 @@ export default function Dashboard() {
     : [];
   const totalFamilies = stats?.families.total ?? 0;
   const approvedFamilies = stats?.families.approved ?? 0;
-  const pendingFamilies = stats?.families.pending ?? 0;
+  const pendingFamilies = (stats?.families.pending ?? 0) + (stats?.families.unapproved ?? 0);
   const approvalPercent = totalFamilies > 0 ? Math.round((approvedFamilies / totalFamilies) * 100) : 0;
   const maxActivity = Math.max(1, ...activityTimeline.map((item) => item.value));
   const latestFamily = recentFamilies[0];
@@ -123,7 +126,7 @@ export default function Dashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate(ROUTES.FAMILIES.LIST)}
+                onClick={() => navigate(canApproveFamilies ? ROUTES.FAMILIES.UNAPPROVED : ROUTES.FAMILIES.LIST)}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Review families <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

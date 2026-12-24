@@ -206,7 +206,7 @@ export const getOwnOverview = async (req: AuthRequest, res: Response) => {
       })
         .sort({ paymentDate: -1, createdAt: -1 })
         .select('receiptNo paymentDate amount'),
-      Tenant.findById(member.tenantId).select('name nameMl location locationMl address contact').lean(),
+      Tenant.findById(member.tenantId).select('name nameMl location locationMl address contact settings.educationOptions').lean(),
     ]);
 
     const varisangyaSummary = varisangyaTotals[0] || { totalAmount: 0, paymentCount: 0 };
@@ -241,6 +241,8 @@ export const getOwnOverview = async (req: AuthRequest, res: Response) => {
             },
             phone: tenant.contact?.phone || null,
             email: tenant.contact?.email || null,
+            // The qualifications this Mahallu uses, for the "Add family member" form.
+            educationOptions: tenant.settings?.educationOptions || [],
           }
         : null,
       mahalluStatistics: {

@@ -18,6 +18,9 @@ import { validCategoryValue } from './categoryValueValidation';
 /** No money value in this product is larger than this. Keeps `1e308` out of a Number field. */
 const MAX_AMOUNT = 10_000_000;
 
+/** The health statuses the member forms offer. */
+const HEALTH_STATUSES = ['healthy', 'under_treatment', 'chronic', 'disabled', 'critical', 'recovering'];
+
 /** Dates outside this window are a typo or a probe, never a real record. */
 const EARLIEST_DATE = '1900-01-01';
 
@@ -342,6 +345,9 @@ export const resubmitRegistrationValidation = [
 /**
  * POST /member-user/family-members - a Family Head describes a new person in their own family.
  * Only the person's details are read: the family, Mahallu, status and head flag come from the server.
+ *
+ * The web portal's form asks for the name in Malayalam, date of birth and phone, as the admin's form does.
+ * They stay optional HERE because installed versions of the mobile app send this request without them.
  */
 export const createFamilyMemberValidation = [
   body('name')
@@ -351,7 +357,11 @@ export const createFamilyMemberValidation = [
     .bail()
     .isLength({ min: 2, max: 100 })
     .withMessage('Please keep the name between 2 and 100 characters.'),
-  body('nameMl').optional({ values: 'falsy' }).trim().isLength({ max: 100 }).withMessage('Please keep the name to 100 characters or less.'),
+  body('nameMl')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ max: 200 })
+    .withMessage('Please keep the name in Malayalam to 200 characters or less.'),
   body('dateOfBirth')
     .optional({ values: 'falsy' })
     .isISO8601()
@@ -375,4 +385,21 @@ export const createFamilyMemberValidation = [
     .trim()
     .isLength({ max: 100 })
     .withMessage('Please keep the relationship to 100 characters or less.'),
+  body('marriageCount')
+    .optional({ values: 'falsy' })
+    .isInt({ min: 0, max: 20 })
+    .withMessage('Please enter the number of marriages as a whole number.')
+    .toInt(),
+  body('healthStatus')
+    .optional({ values: 'falsy' })
+    .isIn(HEALTH_STATUSES)
+    .withMessage('Please choose a valid health status.'),
+  optionalText('healthNotes', 'health details', 500),
+  optionalText('education', 'education', 150),
+  optionalText('externalInstitution', 'institution name', 150),
+  optionalText('occupation', 'occupation', 200),
+  validCategoryValue('occupation_sector', 'occupationSector'),
+  validCategoryValue('monthly_income_range', 'monthlyIncomeRange'),
+  body('skills').optional({ values: 'falsy' }).isArray({ max: 30 }).withMessage('Please enter 30 skills or fewer.'),
+  body('skills.*').isString().trim().isLength({ min: 1, max: 100 }).withMessage('Please keep each skill to 100 characters or less.'),
 ];

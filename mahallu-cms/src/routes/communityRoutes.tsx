@@ -57,7 +57,7 @@ export const communityRoutes = [
   // Families
   route(ROUTES.FAMILIES.LIST, <FamiliesList />),
   route(ROUTES.FAMILIES.CREATE, <CreateFamily />, {}, { label: 'New Family' }),
-  route(ROUTES.FAMILIES.UNAPPROVED, <UnapprovedFamiliesList />, {}, { label: 'Unapproved Families' }),
+  route(ROUTES.FAMILIES.UNAPPROVED, <UnapprovedFamiliesList />, { allowedRoles: ['super_admin', 'mahall'] }, { label: 'Unapproved Families' }),
   route('/families/:id/edit', <EditFamily />),
   route(ROUTES.FAMILIES.DETAIL(':id'), <FamilyDetail />),
 
