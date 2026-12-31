@@ -4,6 +4,8 @@ import { ZakatBeneficiary, ZakatDistribution } from '../../models/Zakat';
 import Counter from '../../models/Counter';
 import Member from '../../models/Member';
 import Family from '../../models/Family';
+import Tenant from '../../models/Tenant';
+import { MasterCategoryValue } from '../../models/MasterCategory';
 import { FakeStore, Installed, installFake, oid } from './fakeMongo';
 
 /**
@@ -44,10 +46,17 @@ export function makeWorld() {
     beneficiary: fake(ZakatBeneficiary),
     distribution: fake(ZakatDistribution),
     counter: fake(Counter),
+    // The numbering engine reads each Mahallu's number formats (none here: the defaults apply).
+    tenant: fake(Tenant, [
+      { _id: tenantA, name: 'Mahallu A', code: 'MA' },
+      { _id: tenantB, name: 'Mahallu B', code: 'MB' },
+    ]),
     family: fake(Family, [
       { _id: familyA, tenantId: tenantA, houseName: 'House A', status: 'approved' },
       { _id: familyB, tenantId: tenantB, houseName: 'House B', status: 'approved' },
     ]),
+    // Global varisangya grades (dues fall back to them after the Mahallu's own grades).
+    categoryValue: fake(MasterCategoryValue),
     member: fake(Member, [
       { _id: memberA1, tenantId: tenantA, familyId: familyA, name: 'Member One' },
       { _id: memberA2, tenantId: tenantA, familyId: familyA, name: 'Member Two' },

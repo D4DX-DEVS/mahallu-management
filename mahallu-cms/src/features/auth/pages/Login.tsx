@@ -1,4 +1,4 @@
-import { useState, useEffect, ChangeEvent } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -15,7 +15,6 @@ import {
   FiShield,
   FiUsers,
   FiBarChart2,
-  FiPhone,
   FiKey,
 } from 'react-icons/fi';
 import { FaMosque } from 'react-icons/fa';
@@ -24,24 +23,16 @@ import { initAndSubscribe } from '@/services/oneSignalService';
 import { useAuthStore } from '@/store/authStore';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Alert from '@/components/ui/Alert';
 import { BRAND_NAME, BRAND_TAGLINE, ICON_PATH, LOGO_PATH } from '@/constants/theme';
 import { ROUTES } from '@/constants/routes';
 import { errorMessage } from '@/utils/errors';
+import { phoneSchema } from '@/utils/validation';
 import { peekAuthNotice, clearAuthNotice } from '@/utils/authNotice';
-import { toTitleCase } from '@/utils/format';
+import { formatPhoneNumber, toTitleCase } from '@/utils/format';
 
-/* Login is India-only, so the country code is fixed and never typed by the
-   user - the field itself holds the bare 10-digit national number. */
-const PHONE_COUNTRY_CODE = '+91';
-const PHONE_LENGTH = 10;
-
-const phoneSchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{10}$/, 'Enter a 10-digit mobile number'),
-});
+const otpPhoneSchema = z.object({ phone: phoneSchema });
 
 /* Staff accounts may sign in with a username and password instead of an OTP. The API rules the
    username precisely; this only keeps empty fields from being sent. */
@@ -54,7 +45,7 @@ const codeSchema = z.object({
   code: z.string().max(200, 'Please keep the code to 200 characters or less.').length(6, 'Enter the 6-digit code'),
 });
 
-type PhoneFormData = z.infer<typeof phoneSchema>;
+type PhoneFormData = z.infer<typeof otpPhoneSchema>;
 type CodeFormData = z.infer<typeof codeSchema>;
 type PasswordLoginData = z.infer<typeof passwordLoginSchema>;
 
@@ -86,24 +77,8 @@ export default function Login() {
   const [preAuthToken, setPreAuthToken] = useState('');
 
   const phoneForm = useForm<PhoneFormData>({
-    resolver: zodResolver(phoneSchema),
+    resolver: zodResolver(otpPhoneSchema),
   });
-
-  const phoneField = phoneForm.register('phone');
-
-  /* Strip everything but digits before react-hook-form reads the event, so a
-     pasted "+91 98765 43210" or "(98765) 43210" lands as the 10 national digits
-     rather than failing validation. A pasted 91 prefix is dropped rather than
-     truncated - that is why the cap lives here and not in maxLength, which the
-     browser would apply to the raw paste first. */
-  const handlePhoneChange = (event: ChangeEvent<HTMLInputElement>) => {
-    let digits = event.target.value.replace(/\D/g, '');
-    if (digits.length > PHONE_LENGTH && digits.startsWith('91')) {
-      digits = digits.slice(2);
-    }
-    event.target.value = digits.slice(0, PHONE_LENGTH);
-    phoneField.onChange(event);
-  };
 
   const passwordForm = useForm<PasswordLoginData>({
     resolver: zodResolver(passwordLoginSchema),
@@ -401,7 +376,7 @@ export default function Login() {
                   <>
                     We sent a 6-digit code to{' '}
                     <span className="font-medium text-foreground">
-                      {PHONE_COUNTRY_CODE} {phone}
+                      {formatPhoneNumber(phone)}
                     </span>
                     .
                   </>
@@ -426,6 +401,7 @@ export default function Login() {
                     spellCheck={false}
                     autoFocus
                     {...passwordForm.register('username')}
+                    helperText="Outside India, type your phone number with + and the country code."
                     error={passwordForm.formState.errors.username?.message}
                     placeholder="Your username"
                     required
@@ -465,19 +441,13 @@ export default function Login() {
                 </form>
               ) : step === 'phone' ? (
                 <form onSubmit={phoneForm.handleSubmit(handleSendOTP)} className="space-y-4">
-                  <Input
+                  <PhoneField
+                    control={phoneForm.control}
+                    name="phone"
                     label="Phone Number"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel-national"
+                    autoComplete="tel"
                     autoFocus
-                    pattern="[0-9]{10}"
-                    {...phoneField}
-                    onChange={handlePhoneChange}
-                    error={phoneForm.formState.errors.phone?.message}
-                    placeholder="Enter your phone number"
                     required
-                    icon={<FiPhone className="h-4 w-4" />}
                   />
 
                   <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">

@@ -247,6 +247,9 @@ export default function PettyCashDetail() {
                     Description
                   </th>
                   <th className="px-4 py-3 text-left text-label font-medium text-gray-500 dark:text-gray-400 uppercase">
+                    Voucher
+                  </th>
+                  <th className="px-4 py-3 text-left text-label font-medium text-gray-500 dark:text-gray-400 uppercase">
                     Receipt
                   </th>
                   <th className="px-4 py-3 text-right text-label font-medium text-gray-500 dark:text-gray-400 uppercase">
@@ -268,6 +271,9 @@ export default function PettyCashDetail() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{txn.description}</td>
+                    <td className="px-4 py-3 font-mono text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                      {txn.voucherNo || '-'}
+                    </td>
                     <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">
                       {txn.receiptNo || '-'}
                     </td>

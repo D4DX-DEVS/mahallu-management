@@ -31,7 +31,7 @@ Sends OTP to member phone.
 ### Body Rules
 
 - `phone` (string, required)
-- Accepted format: `10 digits` with optional `+91` or `91` prefix
+- Accepted format: `10 digits` with optional `+91` or `91` prefix; for any other country `+`, country code and number (`+971501234567`)
 - Validation pattern: `^(\\+?91)?[0-9]{10}$`
 
 ### Success Response (example)

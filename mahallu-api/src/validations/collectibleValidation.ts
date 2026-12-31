@@ -47,6 +47,18 @@ const paymentDate = (required: boolean): ValidationChain => {
     .withMessage('Please choose a valid payment date.');
 };
 
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** First / last month a varisangya payment covers ('YYYY-MM'). The controller checks the pair. */
+const periodMonth = (field: 'periodFrom' | 'periodTo'): ValidationChain =>
+  body(field)
+    .optional({ values: 'falsy' })
+    .isString()
+    .withMessage('Please choose a valid month.')
+    .bail()
+    .matches(MONTH_KEY)
+    .withMessage('Please choose a valid month (YYYY-MM).');
+
 // Varisangya Validations
 export const createVarisangyaValidation = [
   body('familyId').optional({ values: 'falsy' }).isMongoId().withMessage('Please select a valid family.'),
@@ -57,6 +69,8 @@ export const createVarisangyaValidation = [
   receiptNo(),
   optionalText('remarks', 'remarks', 2000),
   optionalText('remarksMl', 'remarks', 2000),
+  periodMonth('periodFrom'),
+  periodMonth('periodTo'),
   clientRequestId(),
 ];
 
@@ -67,6 +81,35 @@ export const updateVarisangyaValidation = [
   optionalText('paymentMethod', 'payment method', 100),
   optionalText('remarks', 'remarks', 2000),
   optionalText('remarksMl', 'remarks', 2000),
+  periodMonth('periodFrom'),
+  periodMonth('periodTo'),
+];
+
+/** GET /collectibles/varisangya extra filter: advance / arrears. */
+export const varisangyaListValidation = [
+  query('coverage')
+    .optional({ values: 'falsy' })
+    .isIn(['regular', 'advance', 'arrears', 'mixed', 'special'])
+    .withMessage('Please choose a valid payment type.'),
+];
+
+/** GET /collectibles/dues: which year, families or persons. */
+export const duesQueryValidation = [
+  query('year').optional({ values: 'falsy' }).isInt({ min: 2000, max: 2100 }).withMessage('Please choose a year between 2000 and 2100.'),
+  query('type').optional({ values: 'falsy' }).isIn(['family', 'member']).withMessage('Please choose family or member dues.'),
+];
+
+/** PUT /collectibles/personal-plans/:memberId */
+export const personalPlanValidation = [
+  param('memberId').isMongoId().withMessage("We couldn't find that member. They may have been removed."),
+  optionalText('grade', 'grade', 200),
+  amountField('amount', 'monthly amount', { min: 0.01 }),
+  body('from')
+    .optional({ values: 'falsy' })
+    .isString()
+    .bail()
+    .matches(MONTH_KEY)
+    .withMessage('Please choose a valid first month (YYYY-MM).'),
 ];
 
 // Zakat Validations

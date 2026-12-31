@@ -39,6 +39,8 @@ export interface Tenant {
   createdAt: string;
   updatedAt: string;
   userCount?: number;
+  /** Staff accounts with two-factor sign-in on (super admin list only). */
+  twoFactorCount?: number;
 }
 
 export interface TenantStats {

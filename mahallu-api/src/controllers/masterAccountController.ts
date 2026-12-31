@@ -25,6 +25,7 @@ import {
 import { sendFailure } from '../utils/userMessages';
 import { searchRegex } from '../utils/queryGuard';
 import { round2 } from '../utils/money';
+import { allocateNumber } from '../services/numberingService';
 
 /**
  * Access control for the master-accounts module.
@@ -109,7 +110,7 @@ const inRecordTenant = (caller: CallerScope, existing: { tenantId?: any }): Call
  * salary / petty cash / zakat entry carries its source and sourceId; a manual one must never be able to
  * pose as one and be 'reversed' later), and accountId would point it at a bank account.
  */
-const SYSTEM_ITEM_FIELDS = ['source', 'sourceId', 'accountId', 'accountType', 'auto'];
+const SYSTEM_ITEM_FIELDS = ['source', 'sourceId', 'accountId', 'accountType', 'auto', 'voucherNo'];
 
 /**
  * Defence in depth behind sanitizeRequest: a body key that is a Mongo operator ('$inc', '$set') or a path
@@ -416,8 +417,9 @@ export const createLedgerItem = async (req: AuthRequest, res: Response) => {
     if (!(await refsOk(res, caller, itemData, { instituteId: true, ledgerId: true, categoryId: true, projectId: true }))) return;
     if (!(await itemTypeMatchesLedger(res, itemData.ledgerId, itemData.type))) return;
 
-    // Whatever the body said, a hand-made entry is a manual one.
+    // Whatever the body said, a hand-made entry is a manual one, with the next ledger voucher number.
     itemData.source = 'manual';
+    itemData.voucherNo = await allocateNumber('ledger_voucher', String(itemData.tenantId));
     const item = new LedgerItem(itemData);
     await item.save();
     const populated = await LedgerItem.findById(item._id)

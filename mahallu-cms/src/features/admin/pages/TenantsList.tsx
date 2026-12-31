@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiAlertCircle, FiCheckCircle, FiEye, FiGlobe, FiPlus, FiTrash2, FiXCircle } from 'react-icons/fi';
+import { FiAlertCircle, FiCheckCircle, FiEye, FiGlobe, FiPlus, FiShieldOff, FiTrash2, FiXCircle } from 'react-icons/fi';
 import TableCard from '@/components/ui/TableCard';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import FilterPanel from '@/components/ui/FilterPanel';
@@ -38,9 +38,11 @@ export default function TenantsList() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [twoFactorFilter, setTwoFactorFilter] = useState('all');
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showTwoFactorModal, setShowTwoFactorModal] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [pagination, setPagination] = useState<PaginationType | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -51,19 +53,20 @@ export default function TenantsList() {
   // A new search/filter invalidates the current page offset
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, statusFilter]);
+  }, [debouncedSearch, statusFilter, twoFactorFilter]);
 
   useEffect(() => {
     if (isSuperAdmin) {
       loadTenants();
     }
-  }, [isSuperAdmin, statusFilter, debouncedSearch, currentPage, itemsPerPage]);
+  }, [isSuperAdmin, statusFilter, twoFactorFilter, debouncedSearch, currentPage, itemsPerPage]);
 
   const loadTenants = async () => {
     try {
       setIsLoading(true);
       const params: any = { page: currentPage, limit: itemsPerPage };
       if (statusFilter !== 'all') params.status = statusFilter;
+      if (twoFactorFilter !== 'all') params.twoFactor = twoFactorFilter;
       if (debouncedSearch) params.search = debouncedSearch;
       const response = await tenantService.getAll(params);
       setTenants(response.data || []);
@@ -82,6 +85,7 @@ export default function TenantsList() {
       setIsExporting(true);
       const params: any = {};
       if (statusFilter !== 'all') params.status = statusFilter;
+      if (twoFactorFilter !== 'all') params.twoFactor = twoFactorFilter;
       if (debouncedSearch) params.search = debouncedSearch;
       const dataToExport = await fetchAllPages((pageParams) =>
         tenantService.getAll({ ...params, ...pageParams })
@@ -139,6 +143,21 @@ export default function TenantsList() {
     }
   };
 
+  const handleDisableTwoFactor = async () => {
+    if (selectedTenant) {
+      const name = toTitleCase(selectedTenant.name);
+      try {
+        await tenantService.disableTwoFactor(selectedTenant.id);
+        await loadTenants();
+        setShowTwoFactorModal(false);
+        setSelectedTenant(null);
+        toast.success(`Two-factor turned off for ${name}`);
+      } catch (error: any) {
+        toast.error(errorMessage(error, { action: `turn off two-factor for ${name}` }));
+      }
+    }
+  };
+
   const handleDelete = async () => {
     if (selectedTenant) {
       const name = toTitleCase(selectedTenant.name);
@@ -184,6 +203,13 @@ export default function TenantsList() {
       render: (status) => <StatusBadge status={status} />,
     },
     {
+      key: 'twoFactorCount',
+      label: '2FA',
+      width: '7rem',
+      render: (count) =>
+        count > 0 ? <Badge variant="warning">On ({count})</Badge> : <span className="text-muted-foreground">Off</span>,
+    },
+    {
       key: 'since', priority: 'tertiary',
       label: 'Since',
       width: '9rem',
@@ -219,6 +245,19 @@ export default function TenantsList() {
                   icon: <FiCheckCircle className="h-4 w-4" />,
                   onClick: () => handleActivate(row),
                 },
+            ...((row.twoFactorCount ?? 0) > 0
+              ? [
+                  {
+                    label: 'Turn off 2FA',
+                    icon: <FiShieldOff className="h-4 w-4" />,
+                    variant: 'warning' as const,
+                    onClick: () => {
+                      setSelectedTenant(row);
+                      setShowTwoFactorModal(true);
+                    },
+                  },
+                ]
+              : []),
             {
               label: 'Delete',
               icon: <FiTrash2 className="h-4 w-4" />,
@@ -235,7 +274,10 @@ export default function TenantsList() {
   ];
 
   // Whole-list counts from the server: these cards used to count only the rows on this page.
-  const countBase = debouncedSearch ? { search: debouncedSearch } : {};
+  const countBase = {
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(twoFactorFilter === 'enabled' ? { twoFactor: 'enabled' as const } : {}),
+  };
   const statusCounts = useServerCounts(
     {
       active: () =>
@@ -272,8 +314,12 @@ export default function TenantsList() {
     );
   }
 
-  const activeFilterCount = statusFilter !== 'all' ? 1 : 0;
-  const isFiltered = Boolean(debouncedSearch) || statusFilter !== 'all';
+  const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (twoFactorFilter !== 'all' ? 1 : 0);
+  const isFiltered = Boolean(debouncedSearch) || activeFilterCount > 0;
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setTwoFactorFilter('all');
+  };
 
   return (
     <>
@@ -322,8 +368,19 @@ export default function TenantsList() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               />
             </div>
-            {statusFilter !== 'all' && (
-              <Button variant="ghost" onClick={() => setStatusFilter('all')}>
+            <div className="w-full sm:w-52">
+              <Select
+                label="Two-factor (2FA)"
+                options={[
+                  { value: 'all', label: 'All mahalls' },
+                  { value: 'enabled', label: '2FA enabled' },
+                ]}
+                value={twoFactorFilter}
+                onChange={(e) => setTwoFactorFilter(e.target.value)}
+              />
+            </div>
+            {activeFilterCount > 0 && (
+              <Button variant="ghost" onClick={clearFilters}>
                 Clear filters
               </Button>
             )}
@@ -339,7 +396,7 @@ export default function TenantsList() {
           emptyVariant={isFiltered ? 'no-results' : 'empty'}
           emptyAction={
             isFiltered
-              ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); setStatusFilter('all'); } }
+              ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); clearFilters(); } }
               : { label: 'Add mahall', onClick: () => navigate('/admin/tenants/create') }
           }
           onRowClick={(row) => navigate(`/admin/tenants/${row.id}`)}
@@ -393,6 +450,20 @@ export default function TenantsList() {
           users from accessing this mahall.
         </p>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={showTwoFactorModal}
+        title={`Turn off 2FA for ${toTitleCase(selectedTenant?.name) || 'this mahall'}?`}
+        message={`${selectedTenant?.twoFactorCount ?? 0} account(s) will sign in with username and password only, without the WhatsApp code.`}
+        consequence="Each user can switch it back on from their own Security settings."
+        confirmLabel="Turn off 2FA"
+        variant="primary"
+        onConfirm={handleDisableTwoFactor}
+        onCancel={() => {
+          setShowTwoFactorModal(false);
+          setSelectedTenant(null);
+        }}
+      />
 
       <ConfirmDialog
         isOpen={showDeleteModal}

@@ -16,10 +16,18 @@ export interface Varisangya {
   paymentMethod?: string;
   receiptNo?: string;
   remarks?: string;
-  status?: 'pending' | 'verified';
+  /** First / last month this payment pays for ('YYYY-MM'). Absent on older payments. */
+  periodFrom?: string;
+  periodTo?: string;
+  periodMonths?: number;
+  coverage?: VarisangyaCoverage;
+  status?: 'pending' | 'verified' | 'rejected';
   source?: 'admin' | 'member';
   createdAt: string;
 }
+
+/** regular = the payment month only; advance = later months; arrears = earlier months; mixed = both. */
+export type VarisangyaCoverage = 'regular' | 'advance' | 'arrears' | 'mixed';
 
 /**
  * Body for creating a varisangya payment. `clientRequestId` is generated once per
@@ -135,24 +143,68 @@ export interface Transaction {
   createdAt: string;
 }
 
-export interface FamilyDue {
+interface DueStanding {
+  year?: number;
+  varisangyaGrade?: string;
+  monthlyAmount: number;
+  monthsDue?: number;
+  expectedAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  /** Paid beyond what is billed so far (months paid in advance). */
+  advanceAmount?: number;
+  paidMonths?: number;
+  /** Last month the payments settle ('YYYY-MM'), or null. */
+  paidThrough?: string | null;
+}
+
+export interface FamilyDue extends DueStanding {
   familyId: string;
   houseName: string;
   familyHead?: string;
   contactNo?: string;
-  varisangyaGrade?: string;
-  monthlyAmount: number;
-  expectedAmount: number;
-  paidAmount: number;
-  dueAmount: number;
+}
+
+/** A person with their own varisangya (on top of the family's). */
+export interface MemberDue extends DueStanding {
+  memberId: string;
+  name: string;
+  mahallId?: string;
+  familyId?: string;
+  familyName?: string;
+  phone?: string;
+  from?: string;
 }
 
 export interface DuesSummary {
+  year?: number;
+  type?: 'family' | 'member';
+  /** Rows in the filtered set (persons, for member dues). */
   totalFamilies: number;
   familiesWithDues: number;
   totalExpected: number;
   totalPaid: number;
   totalDue: number;
+  totalAdvance?: number;
+  withAdvance?: number;
+}
+
+/** A person's own varisangya set-up. */
+export interface PersonalPlan {
+  memberId: string;
+  name: string;
+  nameMl?: string;
+  mahallId?: string;
+  familyId?: string;
+  familyName?: string;
+  phone?: string;
+  isFamilyHead?: boolean;
+  grade?: string;
+  amount?: number;
+  from?: string;
+  monthlyAmount: number;
+  updatedAt?: string;
+  active?: boolean;
 }
 
 export const collectibleService = {
@@ -161,6 +213,7 @@ export const collectibleService = {
     onlyPending?: boolean;
     page?: number;
     limit?: number;
+    year?: number;
   }) => {
     const response = await api.get<{
       success: boolean;
@@ -170,6 +223,42 @@ export const collectibleService = {
       params: { ...params, onlyPending: params?.onlyPending ? 'true' : undefined },
     });
     return { ...response.data.data, pagination: response.data.pagination ?? null };
+  },
+
+  /** Dues of persons with their own varisangya, for a year. */
+  getMemberDues: async (params?: { search?: string; onlyPending?: boolean; page?: number; limit?: number; year?: number }) => {
+    const response = await api.get<{
+      success: boolean;
+      data: { dues: MemberDue[]; summary: DuesSummary };
+      pagination?: { page: number; limit: number; total: number; totalPages: number };
+    }>('/collectibles/dues', {
+      params: { ...params, type: 'member', onlyPending: params?.onlyPending ? 'true' : undefined },
+    });
+    return { ...response.data.data, pagination: response.data.pagination ?? null };
+  },
+
+  // Personal varisangya (a person's own, on top of the family's)
+  getPersonalPlans: async (params?: { search?: string; page?: number; limit?: number }) => {
+    const response = await api.get<{ success: boolean; data: PersonalPlan[]; pagination?: any }>(
+      '/collectibles/personal-plans',
+      { params }
+    );
+    return { data: asList(response.data.data) as PersonalPlan[], pagination: response.data.pagination ?? null };
+  },
+
+  savePersonalPlan: async (memberId: string, data: { grade?: string; amount?: number; from?: string }) => {
+    const response = await api.put<{ success: boolean; data: PersonalPlan }>(
+      `/collectibles/personal-plans/${encodeURIComponent(memberId)}`,
+      data
+    );
+    return response.data.data;
+  },
+
+  removePersonalPlan: async (memberId: string) => {
+    const response = await api.delete<{ success: boolean; message: string }>(
+      `/collectibles/personal-plans/${encodeURIComponent(memberId)}`
+    );
+    return response.data;
   },
 
   // Varisangya
@@ -182,6 +271,8 @@ export const collectibleService = {
     limit?: number;
     dateFrom?: string;
     dateTo?: string;
+    /** advance | arrears | mixed | regular, or special = any payment not only for its own month */
+    coverage?: VarisangyaCoverage | 'special';
   }) => {
     const response = await api.get<{
       success: boolean;
@@ -218,7 +309,7 @@ export const collectibleService = {
 
   updateVarisangya: async (
     id: string,
-    data: Partial<Pick<Varisangya, 'amount' | 'paymentDate' | 'paymentMethod' | 'remarks'>>
+    data: Partial<Pick<Varisangya, 'amount' | 'paymentDate' | 'paymentMethod' | 'remarks' | 'periodFrom' | 'periodTo'>>
   ) => {
     const response = await api.put<{ success: boolean; data: Varisangya }>(
       `/collectibles/varisangya/${id}`,

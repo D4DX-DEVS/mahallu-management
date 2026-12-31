@@ -55,6 +55,8 @@ describe('[isolated] memberGenderRequired', () => {
   });
 
   describe('bulk import', () => {
+    // The other personal details every new member needs (memberPersonalDetails.test.ts covers them).
+    const DETAILS = { nameMl: 'പേര്', dateOfBirth: '1990-05-14', phone: '9876543210' };
     const TENANT = oid();
     const FAMILY = oid();
 
@@ -84,9 +86,9 @@ describe('[isolated] memberGenderRequired', () => {
 
     test('one bad row stops the whole import: valid rows around it are not saved either', async () => {
       const { reply, saved } = await importRows([
-        { name: 'Ok One', gender: 'male' },
-        { name: 'Blank', gender: '' },
-        { name: 'Ok Two', gender: 'female' },
+        { name: 'Ok One', gender: 'male', ...DETAILS },
+        { name: 'Blank', gender: '', ...DETAILS },
+        { name: 'Ok Two', gender: 'female', ...DETAILS },
       ]);
       assert.equal(reply.status, 400);
       assert.deepEqual(reply.body.errors.map((e: { row: number }) => e.row), [2]);

@@ -78,6 +78,8 @@ export interface IZakatDistribution extends Document {
   type: 'regular' | 'monthly' | 'fitr' | 'qurbani';
   paymentMethod?: string;
   receiptNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (services/numberingService.ts); never set by a client. */
+  voucherNo?: string;
   remarks?: string;
   postToLedger: boolean;
   /** Client-generated id that makes a retried create idempotent (unique per tenant). */
@@ -111,6 +113,7 @@ const ZakatDistributionSchema = new Schema<IZakatDistribution>(
     },
     paymentMethod: { type: String, trim: true },
     receiptNo: { type: String, trim: true },
+    voucherNo: { type: String, trim: true },
     remarks: { type: String, trim: true },
     postToLedger: { type: Boolean, default: false },
     clientRequestId: { type: String, trim: true, minlength: 8, maxlength: 64 },
@@ -120,6 +123,11 @@ const ZakatDistributionSchema = new Schema<IZakatDistribution>(
 );
 
 ZakatDistributionSchema.index({ tenantId: 1, distributionDate: -1 });
+// A voucher number is used once per Mahallu. Partial, so rows from before voucher numbers never block the build.
+ZakatDistributionSchema.index(
+  { tenantId: 1, voucherNo: 1 },
+  { unique: true, partialFilterExpression: { voucherNo: { $type: 'string' } } }
+);
 // Partial, so rows without a clientRequestId (all existing ones) are never covered and the index
 // cannot fail to build on old data. The create path also checks in code before inserting.
 ZakatDistributionSchema.index(

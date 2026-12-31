@@ -16,6 +16,8 @@ import { sendFailure } from '../utils/userMessages';
 import { parseAmountInRange } from '../utils/money';
 import { isDuplicateKeyError } from '../utils/idCounter';
 import { findOrCreateWallet, findWallet } from '../services/walletService';
+import { computeFamilyDues, computeMemberDues } from '../services/varisangyaNotificationService';
+import { coverageOf, parsePeriod } from '../utils/varisangyaPeriod';
 import { sanitizeRichText } from '../utils/htmlSanitizer';
 import { activeBannerFilter } from '../utils/bannerWindow';
 import Certificate from '../models/Certificate';
@@ -204,7 +206,7 @@ export const getOwnOverview = async (req: AuthRequest, res: Response) => {
       })
         .sort({ paymentDate: -1, createdAt: -1 })
         .select('receiptNo paymentDate amount'),
-      Tenant.findById(member.tenantId).select('name nameMl location locationMl address contact').lean(),
+      Tenant.findById(member.tenantId).select('name nameMl location locationMl address contact settings.educationOptions').lean(),
     ]);
 
     const varisangyaSummary = varisangyaTotals[0] || { totalAmount: 0, paymentCount: 0 };
@@ -239,6 +241,8 @@ export const getOwnOverview = async (req: AuthRequest, res: Response) => {
             },
             phone: tenant.contact?.phone || null,
             email: tenant.contact?.email || null,
+            // The qualifications this Mahallu uses, for the "Add family member" form.
+            educationOptions: tenant.settings?.educationOptions || [],
           }
         : null,
       mahalluStatistics: {
@@ -419,11 +423,28 @@ export const getOwnVarisangya = async (req: AuthRequest, res: Response) => {
     const familyPending = familyVarisangya.filter(isPending);
     const label = (v: any) => ({ ...v, status: isReceivedPayment(v) ? 'paid' : v.status });
 
+    // Where the family (and the member's own varisangya, if any) stands for the year: due, advance, paid through.
+    // Best-effort: the payment lists above must still load if this fails.
+    const duesYear = year ? Number(year) : undefined;
+    let familyDue: any = null;
+    let personalDue: any = null;
+    try {
+      if (member.familyId) {
+        [familyDue] = await computeFamilyDues(member.tenantId, { year: duesYear, familyId: member.familyId });
+      }
+      if (member.personalVarisangya?.enabled === true) {
+        [personalDue] = await computeMemberDues(member.tenantId, { year: duesYear, memberId: member._id });
+      }
+    } catch (duesError: any) {
+      console.error('[member varisangya] dues could not be computed:', duesError?.message || duesError);
+    }
+
     res.json({
       success: true,
       data: {
         memberVarisangya: memberVarisangya.map(label),
         familyVarisangya: familyVarisangya.map(label),
+        dues: { family: familyDue || null, personal: personalDue || null },
         summary: {
           memberTotal: sum(memberReceived),
           memberCount: memberReceived.length,
@@ -557,11 +578,24 @@ export const requestVarisangyaPayment = async (req: AuthRequest, res: Response) 
     const parsed = parseMemberPayment(req.body);
     if ('error' in parsed) return res.status(400).json({ success: false, message: parsed.error });
 
+    // `payFor: 'personal'` pays the member's OWN varisangya (set up by the admin): the row then carries no
+    // family id, so it counts toward the person's dues, not the family's. Default: the family's.
+    const payFor = req.body?.payFor === 'personal' ? 'personal' : 'family';
+    if (payFor === 'personal' && member.personalVarisangya?.enabled !== true) {
+      return res.status(400).json({
+        success: false,
+        message: "You don't have a personal varisangya set up. Please pay the family varisangya, or ask your Mahallu admin.",
+      });
+    }
+    const period = parsePeriod(req.body?.periodFrom, req.body?.periodTo);
+    if (period && 'error' in period) return res.status(400).json({ success: false, message: period.error });
+
     const varisangyaData: Record<string, any> = {
       ...parsed.data,
+      ...(period ? { ...period, coverage: coverageOf(period.periodFrom, period.periodTo, parsed.data.paymentDate) } : {}),
       tenantId: member.tenantId,
       memberId: member._id,
-      familyId: member.familyId,
+      ...(payFor === 'family' ? { familyId: member.familyId } : {}),
       status: 'pending', // no wallet, ledger or receipt number until an admin verifies it
       source: 'member',
     };

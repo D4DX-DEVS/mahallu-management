@@ -3,12 +3,14 @@ import { FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { useParams, useNavigate } from 'react-router-dom';
 import { employmentService, type Employer } from '@/services/employmentService';
 import Button from '@/components/ui/Button';
+import PhoneInput from '@/components/ui/PhoneInput';
 import Card from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from '@/store/toastStore';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { FieldRule, LIMITS, validateForm, firstError, sanitizeDigits } from '@/utils/validation';
+import { FieldRule, LIMITS, validateForm, firstError } from '@/utils/validation';
+import { normalizePhone } from '@/utils/phoneNumber';
 import { toTitleCase } from '@/utils/format';
 import Select from '@/components/ui/Select';
 
@@ -79,7 +81,7 @@ export default function EmployerEdit() {
         name: formData.name,
         businessType: formData.businessType,
         contactPerson: formData.contactPerson,
-        contactNo: formData.contactNo,
+        contactNo: normalizePhone(formData.contactNo) ?? formData.contactNo,
         location: formData.location,
         notes: formData.notes,
         status: formData.status,
@@ -208,19 +210,12 @@ export default function EmployerEdit() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">Contact Number</label>
-                <input
-                  aria-label="Contact Number"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  name="contactNo"
-                  value={formData.contactNo || ''}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, contactNo: sanitizeDigits(e.target.value, 10) }))}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+            <PhoneInput
+              label="Contact Number"
+              name="contactNo"
+              value={formData.contactNo}
+              onChange={(contactNo) => setFormData((prev) => ({ ...prev, contactNo }))}
+            />
 
               <div>
                 <label className="block text-sm font-medium text-gray-900 mb-2">Location</label>

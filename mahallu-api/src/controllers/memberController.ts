@@ -8,11 +8,13 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import { getPaginationParams, createPaginationResponse } from '../utils/pagination';
 import { verifyTenantOwnership } from '../utils/tenantCheck';
 import { refBelongsToTenant } from '../utils/sanitizeUpdate';
-import { calculateAge } from '../utils/age';
+import { calculateAge, isFutureDate, parseDateOnly } from '../utils/age';
 import { sendFailure } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
 import { createWithSequence, maxNumericSuffix, reserveBlock } from '../utils/idCounter';
+import { RowError, cellText, cellYesNo, loadChoiceCheck } from '../utils/importRows';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 
 const BLOOD_GROUPS = ['A +ve', 'A -ve', 'B +ve', 'B -ve', 'AB +ve', 'AB -ve', 'O +ve', 'O -ve'];
 
@@ -51,6 +53,8 @@ const writeTenantOf = (req: AuthRequest): string | undefined => {
  * updates stay partial.
  */
 const normalizeMemberFields = (data: Record<string, any>) => {
+  // A person's own varisangya is set only through /collectibles/personal-plans (validated there).
+  delete data.personalVarisangya;
   if ('relationship' in data && data.relationship !== 'other') {
     data.relationshipOther = '';
   }
@@ -124,6 +128,8 @@ export const getAllMembers = async (req: AuthRequest, res: Response) => {
       sort.createdAt = 1;
       sort._id = 1;
     } else sort.createdAt = -1;
+    // Imported members share one createdAt: without a tie-break, pages repeat some and skip others.
+    sort._id ??= -1;
 
     const [members, total] = await Promise.all([
       Member.find(query)
@@ -160,7 +166,7 @@ export const getMemberById = async (req: AuthRequest, res: Response) => {
 
 export const createMember = async (req: AuthRequest, res: Response) => {
   try {
-    const { familyId, familyName, ...rest } = req.body;
+    const { familyId, familyName: sentFamilyName, ...rest } = req.body;
     const memberData = normalizeMemberFields(rest);
 
     // The Mahallu comes from the server-derived identity; a non-super user with none is refused.
@@ -195,11 +201,6 @@ export const createMember = async (req: AuthRequest, res: Response) => {
         });
       }
 
-      // Use family's houseName if familyName not provided
-      if (!familyName) {
-        memberData.familyName = family.houseName;
-      }
-
       // Restrict: a family can only have one family head
       if (memberData.isFamilyHead) {
         const existingHead = await Member.findOne({
@@ -216,6 +217,8 @@ export const createMember = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    // Use family's houseName if familyName not provided
+    const familyName = sentFamilyName || family?.houseName;
     if (!familyName) {
       return res.status(400).json({
         success: false,
@@ -486,14 +489,77 @@ export const getMembersByFamily = async (req: AuthRequest, res: Response) => {
   }
 };
 
-/** Bulk import members to a family (CSV parsed client-side into a JSON array). Max 500 rows. */
+/** An imported row's date of birth: a real 'YYYY-MM-DD' day (what the import dialog sends), not in the future. */
+const importedDateOfBirth = (raw: unknown): string | undefined => {
+  const value = String(raw ?? '').trim();
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const day = parts ? parseDateOnly(value) : undefined;
+  if (!parts || !day || day.getMonth() !== Number(parts[2]) - 1 || day.getDate() !== Number(parts[3])) return undefined;
+  return isFutureDate(value) ? undefined : value;
+};
+
+const MEMBER_IMPORT_CHOICES = {
+  bloodGroup: { category: 'blood_group', label: 'blood group' },
+  relationship: { category: 'relationship', label: 'relationship' },
+  occupationSector: { category: 'occupation_sector', label: 'occupation sector' },
+  monthlyIncomeRange: { category: 'monthly_income_range', label: 'monthly income' },
+};
+/** The same limits as createMemberValidation. */
+const MEMBER_IMPORT_MAX: Array<[field: string, max: number, label: string]> = [
+  ['education', 150, 'qualification'],
+  ['externalInstitution', 150, 'school or college'],
+  ['relationshipOther', 100, 'relationship'],
+  ['healthNotes', 500, 'health details'],
+];
+
+const listCell = (value: unknown): string[] | undefined => {
+  const items = String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+  return items.length > 0 ? items : undefined;
+};
+
+type ImportFamily = { _id: unknown; houseName: string; mahallId?: string };
+
+/**
+ * One family has one head, and heads sign in with their phone number, so it cannot be another member's sign-in:
+ * the rules of createMember, checked for the whole file at once.
+ */
+const familyHeadErrors = async (tenantId: string, docs: Array<{ row: number; doc: any }>): Promise<RowError[]> => {
+  const heads = docs.filter(({ doc }) => doc.isFamilyHead);
+  if (heads.length === 0) return [];
+
+  const [existingHeads, phoneHolders] = await Promise.all([
+    Member.find({ tenantId, familyId: { $in: heads.map(({ doc }) => doc.familyId) }, isFamilyHead: true, status: { $ne: 'deleted' } })
+      .select('familyId')
+      .lean(),
+    User.find({ tenantId, role: 'member', phone: { $in: heads.map(({ doc }) => doc.phone) } }).select('phone').lean(),
+  ]);
+  const familiesWithHead = new Set(existingHeads.map((m: any) => String(m.familyId)));
+  const phonesInUse = new Set(phoneHolders.map((u: any) => String(u.phone)));
+
+  const errors: RowError[] = [];
+  for (const { row, doc } of heads) {
+    if (familiesWithHead.has(String(doc.familyId))) {
+      errors.push({ row, message: 'This family already has a family head. A family can only have one head.' });
+    } else if (phonesInUse.has(doc.phone)) {
+      errors.push({ row, message: 'Another family head already signs in with this phone number. Please use a different number.' });
+    }
+    // The rows after this one see it as taken.
+    familiesWithHead.add(String(doc.familyId));
+    phonesInUse.add(doc.phone);
+  }
+  return errors;
+};
+
+/**
+ * Bulk import members (the Excel/CSV file is parsed client-side into a JSON array). Max 500 rows; nothing is saved
+ * when any row is refused. With `dryRun: true` the rows are only checked.
+ *
+ * `familyId` puts every row in that one family (a family's own page). Without it each row names its own
+ * `familyId` (the Members page).
+ */
 export const bulkImportMembers = async (req: AuthRequest, res: Response) => {
   try {
     const { familyId, members } = req.body;
-
-    if (!familyId) {
-      return res.status(400).json({ success: false, message: 'Please select a family.' });
-    }
 
     if (!Array.isArray(members) || members.length === 0) {
       return res.status(400).json({ success: false, message: 'Please add at least one member.' });
@@ -503,76 +569,152 @@ export const bulkImportMembers = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'You can import up to 500 members at a time. Please split the file.' });
     }
 
-    if (!isValidId(familyId)) {
-      return res.status(400).json({ success: false, message: MSG.badId });
+    const families = new Map<string, ImportFamily>();
+    if (familyId) {
+      if (!isValidId(familyId)) {
+        return res.status(400).json({ success: false, message: MSG.badId });
+      }
+
+      // Verify family exists and belongs to tenant
+      const familyBelongs = await refBelongsToTenant(Family, familyId, req.tenantId);
+      if (!familyBelongs) {
+        return res.status(403).json({ success: false, message: "We couldn't find that family in this Mahallu." });
+      }
+
+      const family = await Family.findById(familyId).select('houseName mahallId').lean();
+      if (!family) {
+        return res.status(404).json({ success: false, message: "We couldn't find that family. It may have been removed." });
+      }
+      families.set(String(familyId), family);
+    } else {
+      if (!req.tenantId) {
+        return res.status(400).json({ success: false, message: MSG.noTenant });
+      }
+      const ids = [...new Set(members.map((m: any) => m.familyId).filter(isValidId))];
+      const found = await Family.find({ _id: { $in: ids }, tenantId: req.tenantId }).select('houseName mahallId').lean();
+      found.forEach((family) => families.set(String(family._id), family));
     }
 
-    // Verify family exists and belongs to tenant
-    const familyBelongs = await refBelongsToTenant(Family, familyId, req.tenantId);
-    if (!familyBelongs) {
-      return res.status(403).json({ success: false, message: "We couldn't find that family in this Mahallu." });
-    }
-
-    const family = await Family.findById(familyId).select('houseName mahallId').lean();
-    if (!family) {
-      return res.status(404).json({ success: false, message: "We couldn't find that family. It may have been removed." });
-    }
-
-    const errors: { row: number; message: string }[] = [];
-    const docs: any[] = [];
+    const tenantId = String(req.tenantId);
+    const errors: RowError[] = [];
+    const valid: Array<{ row: number; doc: any }> = [];
+    const invalidChoice = await loadChoiceCheck(members, MEMBER_IMPORT_CHOICES);
 
     members.forEach((m: any, i: number) => {
-      if (!m.name || typeof m.name !== 'string' || !m.name.trim()) {
-        errors.push({ row: i + 1, message: 'Please enter a name.' });
-        return;
-      }
+      const refuse = (message: string) => { errors.push({ row: i + 1, message }); };
+
+      const rowFamilyId = String(familyId || m.familyId || '');
+      const family = families.get(rowFamilyId);
+      if (!family) return refuse(rowFamilyId ? "We couldn't find that family in this Mahallu." : 'Please select a family.');
+
+      if (!m.name || typeof m.name !== 'string' || !m.name.trim()) return refuse('Please enter a name.');
 
       // Gender is required: Male + Female must add up to the total on the dashboard.
-      if (!['male', 'female'].includes(m.gender)) {
-        errors.push({ row: i + 1, message: 'Please choose the gender (male or female).' });
-        return;
-      }
+      if (!['male', 'female'].includes(m.gender)) return refuse('Please choose the gender (male or female).');
 
-      docs.push({
-        name: m.name.trim(),
-        nameMl: m.nameMl || m.name_ml || undefined,
-        familyId,
-        familyName: family.houseName,
-        gender: m.gender,
-        age: m.age && Number(m.age) > 0 ? Number(m.age) : undefined,
-        maritalStatus: ['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus)
-          ? m.maritalStatus
-          : undefined,
-        education: m.education || undefined,
-        occupation: m.occupation || undefined,
-        tenantId: req.tenantId,
-        status: 'active',
+      // The personal details a new member must have, as on the New member form.
+      const nameMl = String(m.nameMl ?? m.name_ml ?? '').trim();
+      if (!nameMl) return refuse('Please enter the name in Malayalam.');
+      const dateOfBirth = importedDateOfBirth(m.dateOfBirth);
+      if (!dateOfBirth) return refuse('Please enter a valid date of birth (not in the future).');
+      const phone = String(m.phone ?? '').trim();
+      if (!isStoredPhone(phone)) return refuse(phoneMessage(phone));
+
+      const badChoice = invalidChoice(m);
+      if (badChoice) return refuse(`Please choose a valid ${badChoice}.`);
+      const tooLong = MEMBER_IMPORT_MAX.find(([field, max]) => (cellText(m[field])?.length ?? 0) > max);
+      if (tooLong) return refuse(`Please keep the ${tooLong[2]} to ${tooLong[1]} characters or less.`);
+      const marriageCount = cellText(m.marriageCount);
+      if (marriageCount && !/^\d{1,2}$/.test(marriageCount)) return refuse('Please enter the number of marriages as a whole number.');
+
+      const maritalStatus = ['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus) ? m.maritalStatus : undefined;
+      const relationship = cellText(m.relationship);
+      const healthStatus = cellText(m.healthStatus);
+
+      valid.push({
+        row: i + 1,
+        doc: {
+          name: m.name.trim(),
+          nameMl,
+          familyId: rowFamilyId,
+          familyName: family.houseName,
+          gender: m.gender,
+          dateOfBirth,
+          age: calculateAge(dateOfBirth),
+          phone,
+          isFamilyHead: cellYesNo(m.isFamilyHead) === true,
+          relationship,
+          relationshipOther: relationship === 'other' ? cellText(m.relationshipOther) : undefined,
+          maritalStatus,
+          marriageCount: marriageCount ? Number(marriageCount) : undefined,
+          bloodGroup: cellText(m.bloodGroup),
+          healthStatus,
+          healthNotes: healthStatus && healthStatus !== 'healthy' ? cellText(m.healthNotes) : undefined,
+          isOrphan: cellYesNo(m.isOrphan),
+          education: m.education || undefined,
+          externalInstitution: cellText(m.externalInstitution),
+          occupation: m.occupation || undefined,
+          occupationSector: cellText(m.occupationSector),
+          monthlyIncomeRange: cellText(m.monthlyIncomeRange),
+          skills: listCell(m.skills),
+          isJobSeeker: cellYesNo(m.isJobSeeker),
+          isZakatPayer: cellYesNo(m.isZakatPayer),
+          isZakatEligible: cellYesNo(m.isZakatEligible),
+          // insertMany skips the model's save hook, which ticks this for a widowed woman unless stated otherwise.
+          isWidow: cellYesNo(m.isWidow) ?? (maritalStatus === 'widowed' && m.gender === 'female' ? true : undefined),
+          isVolunteer: cellYesNo(m.isVolunteer),
+          volunteerSkills: listCell(m.volunteerSkills),
+          tenantId: req.tenantId,
+          status: 'active',
+        },
       });
     });
 
+    errors.push(...(await familyHeadErrors(tenantId, valid)));
+
     if (errors.length) {
+      errors.sort((a, b) => a.row - b.row);
       return res.status(400).json({ success: false, message: 'Some details are missing or incorrect. Please check the form and try again.', errors });
     }
 
-    if (family.mahallId) {
-      // Reserve one block of consecutive ids from the atomic per-family counter (after validation, so
-      // a rejected file burns no numbers). A block that overlaps an id already in use is discarded.
-      const tenantId = String(req.tenantId);
-      const familyMahallId = family.mahallId;
-      const first = await reserveBlock(memberKey(tenantId, familyId), docs.length, {
-        seed: memberSeed(tenantId, family),
-        taken: async (start, count) => {
-          const ids = Array.from({ length: count }, (_, i) => `${familyMahallId}-${start + i}`);
-          return !!(await Member.exists({ tenantId, mahallId: { $in: ids } }));
-        },
-      });
-      docs.forEach((doc, i) => { doc.mahallId = `${familyMahallId}-${first + i}`; });
+    if (req.body.dryRun === true) return res.json({ success: true, data: { imported: 0 } });
+
+    const docs = valid.map(({ doc }) => doc);
+    await Promise.all(
+      [...families].map(async ([id, family]) => {
+        const familyMahallId = family.mahallId;
+        const familyDocs = docs.filter((doc) => doc.familyId === id);
+        if (!familyMahallId || familyDocs.length === 0) return;
+        // Reserve one block of consecutive ids from the atomic per-family counter (after validation, so
+        // a rejected file burns no numbers). A block that overlaps an id already in use is discarded.
+        const first = await reserveBlock(memberKey(tenantId, id), familyDocs.length, {
+          seed: memberSeed(tenantId, family),
+          taken: async (start, count) => {
+            const ids = Array.from({ length: count }, (_, i) => `${familyMahallId}-${start + i}`);
+            return !!(await Member.exists({ tenantId, mahallId: { $in: ids } }));
+          },
+        });
+        familyDocs.forEach((doc, i) => { doc.mahallId = `${familyMahallId}-${first + i}`; });
+      })
+    );
+
+    const created: any[] = await Member.insertMany(docs);
+
+    // As in createMember: the family shows its head's name, and the head gets a sign-in. The members are saved by
+    // now, so a sign-in that fails is counted, not thrown; saving that member again creates it.
+    let signInsFailed = 0;
+    for (const member of created.filter((m) => m.isFamilyHead)) {
+      try {
+        await Family.findByIdAndUpdate(member.familyId, { familyHead: member.name });
+        await syncHeadLogin(member);
+      } catch (error: any) {
+        signInsFailed += 1;
+        console.error(`Member import: no sign-in created for family head ${member._id}:`, error?.code ?? error?.name);
+      }
     }
 
-    const created = await Member.insertMany(docs);
-    res.status(201).json({ success: true, data: { imported: created.length } });
+    res.status(201).json({ success: true, data: { imported: created.length, signInsFailed } });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t import the members. Please try again.', 400);
   }
 };
-

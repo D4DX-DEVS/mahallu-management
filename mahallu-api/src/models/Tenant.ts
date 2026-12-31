@@ -38,6 +38,8 @@ export interface ITenant extends Document {
     features: {
       [key: string]: boolean;
     };
+    /** The Mahallu's own number formats, by series id (services/numberingService.ts). Changed only there. */
+    numbering?: Record<string, { pattern: string; reset: string; updatedAt?: Date; updatedBy?: mongoose.Types.ObjectId }>;
   };
   /** What a member can use to reach the Mahallu; either may be empty. */
   contact?: {
@@ -47,6 +49,14 @@ export interface ITenant extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** What a new Mahallu starts with. */
+export const DEFAULT_VARISANGYA_GRADES = [
+  { name: 'Grade A', amount: 100 },
+  { name: 'Grade B', amount: 75 },
+  { name: 'Grade C', amount: 50 },
+  { name: 'Grade D', amount: 25 },
+];
 
 const TenantSchema = new Schema<ITenant>(
   {
@@ -120,12 +130,7 @@ const TenantSchema = new Schema<ITenant>(
             amount: { type: Number, required: true },
           },
         ],
-        default: [
-          { name: 'Grade A', amount: 100 },
-          { name: 'Grade B', amount: 75 },
-          { name: 'Grade C', amount: 50 },
-          { name: 'Grade D', amount: 25 },
-        ],
+        default: DEFAULT_VARISANGYA_GRADES,
       },
       educationOptions: {
         type: [String],
@@ -149,6 +154,7 @@ const TenantSchema = new Schema<ITenant>(
         of: Boolean,
         default: {},
       },
+      numbering: { type: Schema.Types.Mixed },
     },
   },
   {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { memberPortalService, MemberOverviewResponse, ChangeRequest } from '@/services/memberPortalService';
 import { authService } from '@/services/authService';
 import Card from '@/components/ui/Card';
+import PhoneInput from '@/components/ui/PhoneInput';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import Pagination from '@/components/ui/Pagination';
@@ -15,6 +16,7 @@ import { FieldRule, validateForm as checkFields, firstError } from '@/utils/vali
 import { toTitleCase } from '@/utils/format';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Select from '@/components/ui/Select';
+import { normalizePhone, phoneMessage } from '@/utils/phoneNumber';
 
 /** The two fields a member may change directly; the API allows only these. */
 const PROFILE_RULES: Record<string, FieldRule> = {
@@ -129,7 +131,7 @@ export default function MemberProfile() {
     try {
       setUpdatingProfile(true);
       setProfileError(null);
-      await memberPortalService.updateProfile({ phone, email: email || undefined });
+      await memberPortalService.updateProfile({ phone: normalizePhone(phone) ?? phone, email: email || undefined });
       setProfileSuccess('Profile updated!');
       setTimeout(() => setProfileSuccess(null), 3000);
     } catch (err: any) {
@@ -144,8 +146,8 @@ export default function MemberProfile() {
       setChangeError('Please enter a new phone number');
       return;
     }
-    if (!/^\d{10}$/.test(changeValue)) {
-      setChangeError('Phone number must be exactly 10 digits');
+    if (!normalizePhone(changeValue)) {
+      setChangeError(phoneMessage(changeValue));
       return;
     }
 
@@ -319,19 +321,7 @@ export default function MemberProfile() {
           Update Contact Information
         </h2>
         <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Phone <span className="text-red-500">*</span>
-            </label>
-            <input
-              aria-label="Phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Phone number"
-              className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
-          </div>
+          <PhoneInput label="Phone" required value={phone} onChange={setPhone} />
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
             <input
@@ -405,7 +395,6 @@ export default function MemberProfile() {
                   }
                 }}
                 placeholder="Enter new value"
-                maxLength={changeField === 'phone' ? 10 : undefined}
                 className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
               {changeField === 'phone' && !phoneOtpFlow && (

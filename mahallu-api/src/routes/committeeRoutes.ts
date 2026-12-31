@@ -8,6 +8,10 @@ import {
   getCommitteeMeetings,
   getMahalluCommittee,
   saveMahalluCommittee,
+  startNewMahalluTerm,
+  getMahalluCommitteeHistory,
+  updatePastMahalluCommittee,
+  deletePastMahalluCommittee,
 } from '../controllers/committeeController';
 import { authMiddleware, requireAdmin } from '../middleware/authMiddleware';
 import { tenantMiddleware, tenantFilter } from '../middleware/tenantMiddleware';
@@ -18,6 +22,9 @@ import {
   getCommitteeValidation,
   deleteCommitteeValidation,
   saveMahalluCommitteeValidation,
+  startNewMahalluTermValidation,
+  updatePastMahalluCommitteeValidation,
+  deletePastMahalluCommitteeValidation,
 } from '../validations/committeeValidation';
 import { param } from 'express-validator';
 import { idParam, listQuery } from '../validations/common';
@@ -100,7 +107,9 @@ router.get('/', listQuery(), validationHandler, getAllCommittees);
  *   get:
  *     summary: Get the Mahallu (governing) committee
  *     tags: [Committees]
- *     description: The tenant's governing committee with its office bearers, or `null` when not set up.
+ *     description: |
+ *       The tenant's governing committee with its office bearers, or `null` when there is none. A committee
+ *       whose term end date has passed is moved to previous committees first, so it then answers `null`.
  *     security:
  *       - bearerAuth: []
  *   put:
@@ -109,11 +118,55 @@ router.get('/', listQuery(), validationHandler, getAllCommittees);
  *     description: |
  *       Body: `{ name?, nameMl?, description?, termStartDate?, termEndDate?, status?,
  *       officeBearers: [{ member, role }] }`. President, Secretary and Treasurer can each be held by one person.
+ *       `termEndDate` can't be in the past (400): an ended term belongs under previous committees.
  *     security:
  *       - bearerAuth: []
  */
 router.get('/mahallu', getMahalluCommittee);
 router.put('/mahallu', saveMahalluCommitteeValidation, validationHandler, saveMahalluCommittee);
+
+/**
+ * @swagger
+ * /committees/mahallu/new-term:
+ *   post:
+ *     summary: Start a new Mahallu committee term
+ *     tags: [Committees]
+ *     description: |
+ *       The current Mahallu committee becomes a past term (its meetings stay with it) and a new current
+ *       committee is created. Body: `{ termStartDate, termEndDate?, name?, nameMl?, previousTermEndDate?,
+ *       copyOfficeBearers? }`. `previousTermEndDate` defaults to the current term's end date when that is not
+ *       after the new start, else the day before the new start. `copyOfficeBearers` defaults to true.
+ *     security:
+ *       - bearerAuth: []
+ * /committees/mahallu/history:
+ *   get:
+ *     summary: Earlier Mahallu committee terms
+ *     tags: [Committees]
+ *     description: |
+ *       Past terms, newest first, each with `meetingCount`. A committee lands here by "Start new term", or by
+ *       itself once its term end date has passed (checked when the committee page loads, and daily).
+ *     security:
+ *       - bearerAuth: []
+ * /committees/mahallu/history/{id}:
+ *   put:
+ *     summary: Edit an earlier Mahallu committee term
+ *     tags: [Committees]
+ *     description: |
+ *       Body: `{ name?, nameMl?, termStartDate, termEndDate, officeBearers: [{ role, member? , memberName? }] }`.
+ *       Each office bearer needs a member of this Mahallu or a typed name.
+ *     security:
+ *       - bearerAuth: []
+ *   delete:
+ *     summary: Delete an earlier Mahallu committee term
+ *     tags: [Committees]
+ *     description: Refused with 409 when the term has meetings on record.
+ *     security:
+ *       - bearerAuth: []
+ */
+router.post('/mahallu/new-term', startNewMahalluTermValidation, validationHandler, startNewMahalluTerm);
+router.get('/mahallu/history', getMahalluCommitteeHistory);
+router.put('/mahallu/history/:id', updatePastMahalluCommitteeValidation, validationHandler, updatePastMahalluCommittee);
+router.delete('/mahallu/history/:id', deletePastMahalluCommitteeValidation, validationHandler, deletePastMahalluCommittee);
 
 /**
  * @swagger

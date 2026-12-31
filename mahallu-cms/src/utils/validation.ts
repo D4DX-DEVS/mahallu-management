@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import { z } from 'zod';
+import { normalizePhone, phoneMessage } from './phoneNumber.ts';
 
 /**
  * The rules a form applies, written once and shared by both kinds of form in
@@ -31,9 +32,6 @@ export const LIMITS = {
   age: { min: 0, max: 120 },
   percent: { min: 0, max: 100 },
 } as const;
-
-/** Matches the API: exactly ten digits, no spaces, no country code. */
-export const PHONE_PATTERN = /^[0-9]{10}$/;
 
 /** A 6-digit Indian PIN/postal code. */
 export const PIN_CODE_PATTERN = /^[0-9]{6}$/;
@@ -117,16 +115,17 @@ const EARLIEST_DATE = new Date('1900-01-01');
 
 /* ── zod pieces, for the react-hook-form pages ─────────────────────────── */
 
+/** A phone number of any country, handed on in its stored form (utils/phoneNumber.ts), as the API takes it. */
 export const phoneSchema = z
-  .string()
-  .regex(PHONE_PATTERN, 'Please enter a 10-digit phone number.');
+  .string({ required_error: phoneMessage('') })
+  .refine((value) => normalizePhone(value) !== undefined, (value) => ({ message: phoneMessage(value) }))
+  .transform((value) => normalizePhone(value) ?? value);
 
 export const optionalPhoneSchema = z
   .string()
   .optional()
-  .refine((value) => !value || PHONE_PATTERN.test(value), {
-    message: 'Please enter a 10-digit phone number.',
-  });
+  .refine((value) => !value || normalizePhone(value) !== undefined, (value) => ({ message: phoneMessage(value) }))
+  .transform((value) => normalizePhone(value) ?? value);
 
 /** Optional, but when present it must be digits only. Kept as a string. */
 export const optionalAccountNumberSchema = (max = LIMITS.shortText.max) =>
@@ -259,7 +258,7 @@ export function checkField(
 
   switch (rule.type) {
     case 'phone':
-      if (!PHONE_PATTERN.test(String(text))) return `Please enter a 10-digit ${label}.`;
+      if (!normalizePhone(text)) return phoneMessage(text, label);
       break;
 
     case 'digits':

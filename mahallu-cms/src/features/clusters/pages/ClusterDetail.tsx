@@ -229,7 +229,7 @@ export default function ClusterDetail() {
       width: '9.75rem',
       render: (v) => <span>{v ? toTitleCase(v) : '-'}</span>,
     },
-    { key: 'contactNo', label: 'Contact', width: '7.75rem', render: (v) => v || '-' },
+    { key: 'contactNo', label: 'Contact', width: '9.5rem', render: (v) => v || '-' },
     {
       key: 'actions',
       label: 'Actions',

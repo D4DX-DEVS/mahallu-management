@@ -114,7 +114,8 @@ export const activityLogger = async (
   next: NextFunction
 ) => {
   // Skip logging for health checks and certain endpoints
-  const skipPaths = ['/api/health', '/api/auth/login', '/api/auth/verify-otp'];
+  // The public election link carries a voter's phone number and date of birth: never stored in the log.
+  const skipPaths = ['/api/health', '/api/auth/login', '/api/auth/verify-otp', '/api/election-vote'];
   if (skipPaths.some(path => req.path.startsWith(path))) {
     return next();
   }

@@ -24,6 +24,7 @@ import { MAX_AMOUNT, parseAmountInRange, round2 } from '../utils/money';
 
 import { sendFailure } from '../utils/userMessages';
 import { ReconciliationRequiredError, reportReconciliationRequired, runUndos, sendReconciliationRequired } from '../utils/reconciliation';
+import { allocateNumber } from '../services/numberingService';
 
 /**
  * Access control for salary payments.
@@ -278,6 +279,7 @@ export const createSalaryPayment = async (req: AuthRequest, res: Response) => {
     const amounts = resolveAmounts(res, paymentData);
     if (!amounts) return;
     Object.assign(paymentData, amounts); // netAmount is ours, whatever the client sent
+    paymentData.voucherNo = await allocateNumber('salary_voucher', String(caller.tenantId));
 
     const payment = new SalaryPayment(paymentData);
     await payment.save();

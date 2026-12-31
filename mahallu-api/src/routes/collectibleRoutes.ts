@@ -18,6 +18,9 @@ import {
   verifyZakat,
   rejectVarisangya,
   rejectZakat,
+  listPersonalPlans,
+  savePersonalPlan,
+  removePersonalPlan,
 } from '../controllers/collectibleController';
 import { authMiddleware, allowRoles, requireAdmin } from '../middleware/authMiddleware';
 import { tenantMiddleware, tenantFilter } from '../middleware/tenantMiddleware';
@@ -32,6 +35,9 @@ import {
   walletQueryValidation,
   walletListValidation,
   rejectPaymentValidation,
+  varisangyaListValidation,
+  duesQueryValidation,
+  personalPlanValidation,
 } from '../validations/collectibleValidation';
 import { idParam, listQuery } from '../validations/common';
 
@@ -119,9 +125,87 @@ router.use(requireAdmin);
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */
-router.get('/varisangya', listQuery(), validationHandler, getAllVarisangyas);
+router.get('/varisangya', listQuery(), varisangyaListValidation, validationHandler, getAllVarisangyas);
 router.get('/receipt-next', listQuery(), validationHandler, getNextReceiptNumber);
-router.get('/dues', listQuery(), validationHandler, getFamilyDues);
+
+/**
+ * @swagger
+ * /collectibles/dues:
+ *   get:
+ *     summary: Live varisangya dues for a year (families or persons)
+ *     tags: [Collectibles]
+ *     description: |
+ *       Expected (monthly amount x months billed so far in the year) against what was paid toward that year.
+ *       Payments that name the months they cover (advance / arrears) count toward those months; older
+ *       payments count toward the year of their payment date. Each row also has `advanceAmount`,
+ *       `paidMonths` and `paidThrough` ('YYYY-MM').
+ *       **Access:** Super Admin (pick a Mahallu), Mahall Admin
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: query, name: year, schema: { type: integer, example: 2026 }, description: 'Default: the current year' }
+ *       - { in: query, name: type, schema: { type: string, enum: [family, member] }, description: 'member = persons with their own varisangya' }
+ *       - { in: query, name: onlyPending, schema: { type: boolean } }
+ *       - { in: query, name: search, schema: { type: string } }
+ *       - { in: query, name: page, schema: { type: integer } }
+ *       - { in: query, name: limit, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: '{ data: { dues: [...], summary: { year, type, totalFamilies, familiesWithDues, totalExpected, totalPaid, totalDue, totalAdvance, withAdvance } }, pagination }'
+ */
+router.get('/dues', listQuery(), duesQueryValidation, validationHandler, getFamilyDues);
+
+/**
+ * @swagger
+ * /collectibles/personal-plans:
+ *   get:
+ *     summary: Persons with their own (personal) varisangya
+ *     tags: [Collectibles]
+ *     description: |
+ *       A person's own monthly varisangya is paid on top of the family's. Payments for it are recorded with
+ *       `memberId` only (no `familyId`).
+ *       **Access:** Super Admin (pick a Mahallu), Mahall Admin
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: query, name: search, schema: { type: string } }
+ *       - { in: query, name: page, schema: { type: integer } }
+ *       - { in: query, name: limit, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: '[{ memberId, name, mahallId, familyName, grade, amount, from, monthlyAmount, active }]'
+ * /collectibles/personal-plans/{memberId}:
+ *   put:
+ *     summary: Set up or change a person's own varisangya
+ *     tags: [Collectibles]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: path, name: memberId, required: true, schema: { type: string } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               grade: { type: string, description: "A grade name from the Mahallu's settings" }
+ *               amount: { type: number, description: 'Custom monthly amount; wins over the grade' }
+ *               from: { type: string, example: '2026-01', description: 'First month that is due (default: this month)' }
+ *     responses:
+ *       200: { description: The saved plan }
+ *   delete:
+ *     summary: Stop a person's own varisangya (payments are kept)
+ *     tags: [Collectibles]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: path, name: memberId, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: Stopped }
+ */
+router.get('/personal-plans', listQuery(), validationHandler, listPersonalPlans);
+router.put('/personal-plans/:memberId', personalPlanValidation, validationHandler, savePersonalPlan);
+router.delete('/personal-plans/:memberId', idParam('memberId', 'member'), validationHandler, removePersonalPlan);
 
 /**
  * @swagger
@@ -158,6 +242,15 @@ router.get('/dues', listQuery(), validationHandler, getFamilyDues);
  *                 paymentMethod: 'Online'
  *                 receiptNo: 'REC002'
  *                 remarks: 'Monthly contribution'
+ *             advanceVarisangya:
+ *               summary: A whole year paid in advance (periodFrom/periodTo = months covered, YYYY-MM)
+ *               value:
+ *                 familyId: '507f1f77bcf86cd799439013'
+ *                 amount: 1200
+ *                 paymentDate: '2026-01-05'
+ *                 paymentMethod: 'cash'
+ *                 periodFrom: '2026-01'
+ *                 periodTo: '2026-12'
  *     responses:
  *       201:
  *         description: Varisangya payment created successfully

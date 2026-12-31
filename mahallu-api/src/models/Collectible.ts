@@ -11,6 +11,12 @@ export interface IVarisangya extends Document {
   receiptNo?: string;
   remarks?: string;
   remarksMl?: string;
+  /** First and last month ('YYYY-MM', inclusive) this payment pays for. Absent on older payments. */
+  periodFrom?: string;
+  periodTo?: string;
+  periodMonths?: number;
+  /** regular = the payment month only; advance = later months; arrears = earlier months; mixed = both. */
+  coverage?: 'regular' | 'advance' | 'arrears' | 'mixed';
   status?: 'pending' | 'verified' | 'rejected'; // member submissions start pending; admin entries are verified
   source?: 'admin' | 'member';
   rejectionReason?: string;
@@ -99,6 +105,10 @@ const VarisangyaSchema = new Schema<IVarisangya>(
     receiptNo: String,
     remarks: String,
     remarksMl: String,
+    periodFrom: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+    periodTo: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+    periodMonths: { type: Number, min: 1, max: 60 },
+    coverage: { type: String, enum: ['regular', 'advance', 'arrears', 'mixed'] },
     status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'verified', index: true },
     source: { type: String, enum: ['admin', 'member'], default: 'admin' },
     rejectionReason: { type: String, trim: true, maxlength: 500 },

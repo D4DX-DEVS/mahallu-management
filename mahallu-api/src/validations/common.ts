@@ -1,4 +1,5 @@
 import { body, param, query, ValidationChain } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { MAX_AMOUNT, parseMoney } from '../utils/money';
 
 /**
@@ -306,7 +307,7 @@ export const dateOrder = (
       return true;
     });
 
-/** A 10-digit Indian mobile number. */
+/** A phone number: ten digits for an Indian one, or +, calling code and number for any other country. */
 export const phoneField = (
   field: string,
   label = 'phone number',
@@ -315,7 +316,7 @@ export const phoneField = (
   const chain = required
     ? body(field).trim().notEmpty().withMessage(`Please enter the ${label}.`).bail()
     : body(field).optional({ values: 'falsy' }).trim();
-  return chain.matches(/^[0-9]{10}$/).withMessage(`Please enter a 10-digit ${label}.`);
+  return chain.custom(isStoredPhone).withMessage((value: unknown) => phoneMessage(value, label));
 };
 
 /** An email address, capped at the length a real address can be. */

@@ -7,13 +7,14 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ROUTES } from '@/constants/routes';
 import { programService } from '@/services/programService';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { optionalPinCodeSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema, optionalPinCodeSchema, sanitizeDigits } from '@/utils/validation';
 
 const programSchema = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Name is required'),
@@ -22,11 +23,8 @@ const programSchema = z.object({
   placeMl: z.string().max(300, 'Please keep the place to 300 characters or less.').optional(),
   joinDate: z.string().max(200, 'Please keep the join date to 200 characters or less.').min(1, 'Join Date is required'),
   description: z.string().max(3000, 'Please keep the description to 3000 characters or less.').optional(),
-  contactNo: z
-    .string()
-    .regex(/^[0-9]{10,11}$/, 'Contact number must be 10 or 11 digits')
-    .optional()
-    .or(z.literal('')),
+  // Programs once took any 11 digits: a number saved that way does not block an edit.
+  contactNo: z.union([optionalPhoneSchema, z.string().regex(/^[0-9]{11}$/)]),
   email: z.string().max(254, 'Please keep the email to 254 characters or less.').email('Invalid email').optional().or(z.literal('')),
   address: z
     .object({
@@ -53,6 +51,7 @@ export default function EditProgram() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
@@ -174,15 +173,7 @@ export default function EditProgram() {
               />
             </div>
             <Input label="Join Date" type="date" {...register('joinDate')} error={errors.joinDate?.message} />
-            <Input
-              label="Contact No"
-              type="tel"
-              inputMode="numeric"
-              maxLength={11}
-              {...register('contactNo')}
-              onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 11), { shouldValidate: true, shouldDirty: true })}
-              error={errors.contactNo?.message}
-            />
+            <PhoneField control={control} name="contactNo" label="Contact No" />
             <Input label="Email" type="email" {...register('email')} error={errors.email?.message} />
             <Input
               label="Event Date"

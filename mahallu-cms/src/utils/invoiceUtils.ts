@@ -12,6 +12,12 @@ export interface InvoiceDetails {
   paymentDate: string;
   paymentMethod?: string;
   remarks?: string;
+  /** Varisangya: the months paid for, e.g. 'Jan 2026 – Dec 2026 (12 months)'. */
+  period?: string;
+  /** Varisangya: 'Advance', 'Arrears', ... (left out for a regular payment). */
+  paymentType?: string;
+  /** The Mahallu the payment was made to. */
+  mahalluName?: string;
 }
 
 const blobToDataUrl = (blob: Blob) =>
@@ -73,7 +79,7 @@ const renderInvoicePage = (
 
   doc.setFontSize(10);
   doc.setTextColor(82, 82, 91);
-  const subtitle = safe(details.title);
+  const subtitle = safe(details.mahalluName ? `${details.mahalluName} · ${details.title}` : details.title);
   const subtitleWidth = doc.getTextWidth(subtitle);
   doc.text(subtitle, (pageWidth - subtitleWidth) / 2, currentY + 16);
 
@@ -106,6 +112,15 @@ const renderInvoicePage = (
   doc.setFontSize(11);
   doc.setTextColor(24, 24, 27);
   doc.text(safe(`Payment Method: ${details.paymentMethod || '-'}`), marginX, currentY);
+
+  if (details.period) {
+    currentY += 8;
+    doc.text(safe(`For: ${details.period}`), marginX, currentY);
+  }
+  if (details.paymentType) {
+    currentY += 8;
+    doc.text(safe(`Payment type: ${details.paymentType}`), marginX, currentY);
+  }
 
   if (details.remarks) {
     currentY += 8;

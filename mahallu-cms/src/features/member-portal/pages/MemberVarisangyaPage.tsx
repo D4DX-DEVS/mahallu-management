@@ -20,6 +20,7 @@ import { ROUTES } from '@/constants/routes';
 import { TableColumn } from '@/types';
 import { loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
+import { COVERAGE_CLASSES, COVERAGE_LABELS, monthLabel, periodLabel } from '@/utils/varisangyaPeriod';
 
 const currency = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -56,6 +57,25 @@ const columns: TableColumn<VarisangyaRecord>[] = [
     render: (v) =>
       v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
   },
+  {
+    key: 'periodFrom',
+    label: 'For months',
+    sortable: false,
+    width: '11rem',
+    render: (_, row) =>
+      row.periodFrom && row.periodTo ? (
+        <div className="space-y-0.5">
+          <div className="text-xs text-foreground">{periodLabel(row.periodFrom, row.periodTo, false)}</div>
+          {row.coverage && row.coverage !== 'regular' && (
+            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${COVERAGE_CLASSES[row.coverage]}`}>
+              {COVERAGE_LABELS[row.coverage]}
+            </span>
+          )}
+        </div>
+      ) : (
+        '—'
+      ),
+  },
   { key: 'paymentMethod', label: 'Method', sortable: true, priority: 'secondary', width: '9rem', render: (v) => <span className="capitalize">{v || '—'}</span> },
   { key: 'remarks', label: 'Remarks', sortable: false, priority: 'tertiary', width: '16rem', render: (v) => v || '—' },
   { key: 'status', label: 'Status', sortable: true, width: '8rem', render: (v) => <StatusBadge status={v} /> },
@@ -89,6 +109,7 @@ export default function MemberVarisangyaPage() {
   const total = activeTab === 'family' ? (data?.summary?.familyTotal ?? 0) : (data?.summary?.memberTotal ?? 0);
   const count = activeTab === 'family' ? (data?.summary?.familyCount ?? 0) : (data?.summary?.memberCount ?? 0);
   const isFiltered = selectedYear !== currentYear;
+  const standing = activeTab === 'family' ? data?.dues?.family : data?.dues?.personal;
 
   return (
     <>
@@ -104,9 +125,24 @@ export default function MemberVarisangyaPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard title="Records" value={count} />
         <StatCard title="Total paid" value={currency.format(total)} />
+        {standing && (
+          <>
+            <StatCard
+              title={`Due for ${standing.year}`}
+              value={standing.dueAmount > 0 ? currency.format(standing.dueAmount) : 'Nothing due'}
+              tone={standing.dueAmount > 0 ? 'destructive' : 'success'}
+              hint={standing.advanceAmount > 0 ? `${currency.format(standing.advanceAmount)} paid in advance` : undefined}
+            />
+            <StatCard
+              title="Paid through"
+              value={standing.paidThrough ? monthLabel(standing.paidThrough) : '—'}
+              hint={standing.monthlyAmount > 0 ? `${currency.format(standing.monthlyAmount)} a month` : undefined}
+            />
+          </>
+        )}
       </div>
 
       <TableCard>

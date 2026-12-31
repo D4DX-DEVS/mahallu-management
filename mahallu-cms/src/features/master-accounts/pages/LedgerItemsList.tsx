@@ -512,6 +512,10 @@ export default function LedgerItemsList() {
               <p className="text-gray-900 dark:text-gray-100">{selectedItem.paymentMethod || '—'}</p>
             </div>
             <div>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Voucher No</p>
+              <p className="font-mono text-gray-900 dark:text-gray-100">{selectedItem.voucherNo || '—'}</p>
+            </div>
+            <div>
               <p className="text-xs text-gray-500 dark:text-gray-400">Reference No</p>
               <p className="text-gray-900 dark:text-gray-100">{selectedItem.referenceNo || '—'}</p>
             </div>

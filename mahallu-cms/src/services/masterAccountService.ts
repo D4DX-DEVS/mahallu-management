@@ -67,6 +67,8 @@ export interface LedgerItem {
   description?: string;
   paymentMethod?: string;
   referenceNo?: string;
+  /** Manual entries: auto-numbered in the Mahallu's ledger voucher format (Settings > Numbering). */
+  voucherNo?: string;
   source?: 'manual' | 'salary' | 'varisangya' | 'zakat';
   sourceId?: string;
   createdAt: string;

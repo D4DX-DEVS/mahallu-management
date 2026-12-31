@@ -33,6 +33,8 @@ export const ROUTES = {
     CERTIFICATES: '/member/certificates',
     PROFILE: '/member/profile',
     FAMILY: '/member/family',
+    ELECTIONS: '/member/elections',
+    ELECTION: (id: string) => `/member/elections/${id}`,
   },
 
   // Users
@@ -110,6 +112,12 @@ export const ROUTES = {
     MAHALLU: '/committees/mahallu',
     MEETINGS: '/committees/meetings',
     DETAIL: (id: string) => `/committees/${id}`,
+  },
+
+  // Mahallu committee elections
+  ELECTIONS: {
+    LIST: '/elections',
+    DETAIL: (id: string) => `/elections/${id}`,
   },
 
   // Registrations

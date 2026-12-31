@@ -26,6 +26,7 @@ import {
 } from '@/services/demoRequestService';
 import { useDebounce } from '@/hooks/useDebounce';
 import { formatDateTime, formatPhoneNumber } from '@/utils/format';
+import { internationalDigits } from '@/utils/phoneNumber';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import { toast } from '@/store/toastStore';
 
@@ -42,11 +43,10 @@ function RequestStatusBadge({ request }: { request: DemoRequest }) {
   );
 }
 
-/* Numbers are stored as the 10 national digits; both links need the country code. */
-const nationalDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
-const callHref = (phone: string) => `tel:+91${nationalDigits(phone)}`;
+/* Indian numbers are stored without the country code; both links need it. */
+const callHref = (phone: string) => `tel:+${internationalDigits(phone)}`;
 const whatsappHref = (phone: string, mahalluName: string) =>
-  `https://wa.me/91${nationalDigits(phone)}?text=${encodeURIComponent(
+  `https://wa.me/${internationalDigits(phone)}?text=${encodeURIComponent(
     `Assalamu Alaikum! This is the ZAAD team about your ZAAD request for ${mahalluName}.`
   )}`;
 

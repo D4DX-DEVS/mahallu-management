@@ -67,7 +67,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <div
         id="app-content-area"
         className={cn(
-          'relative z-30 flex min-w-0 flex-1 flex-col overflow-hidden transition-[margin-left] duration-200 ease-out',
+          // pb-16 (phone): the footer nav (h-16, fixed over the bottom of the screen) gets its own strip, so the
+          // page never scrolls under it and nothing at the foot of a page (Save, Cancel, a sticky bar) hides behind it.
+          'relative z-30 flex min-w-0 flex-1 flex-col overflow-hidden pb-16 transition-[margin-left] duration-200 ease-out md:pb-0',
           // Parenthesised through cn(): `'base ' + collapsed ? a : b` binds as `('base ' + collapsed) ? a : b`
           // and threw the base classes (flex-1, flex-col, overflow-hidden) away, so the content column
           // shrank to its content and slid under the sidebar.
@@ -86,7 +88,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
         {/* 12px gutters on a phone, 24px from `md`. The page used to keep its
             desktop 16px inset on a 360px screen and then nest a bordered card
             inside it, so a table had 320px to render nine columns in. */}
-        <main id="main-content" className="flex-1 overflow-y-auto px-3 pb-24 pt-5 md:px-8 md:pb-10 md:pt-7">
+        <main id="main-content" className="flex-1 overflow-y-auto px-3 pb-6 pt-5 md:px-8 md:pb-10 md:pt-7">
           {/* A page that throws costs the user that page, not the whole app:
               the chrome stays up and the boundary clears on the next route. */}
           <div className="mx-auto w-full max-w-content">

@@ -6,6 +6,8 @@ import Institute from '../models/Institute';
 import { DevelopmentProject } from '../models/DevelopmentProject';
 import * as master from '../controllers/masterAccountController';
 import { getDayBook, getLedgerReport, getTrialBalance, getBalanceSheet } from '../controllers/accountingReportController';
+import * as numbering from '../services/numberingService';
+import { fakeAllocateNumber } from './support/numbering';
 
 /**
  * Account balances, ledger entry provenance, deletes, and the report pages.
@@ -177,6 +179,7 @@ const stubModel = (Model: any) => {
 // runs in one process (npm test).
 describe('account balances', () => {
   before(() => {
+    stub(numbering, 'allocateNumber', fakeAllocateNumber()); // voucher numbers are not what this suite tests
     [LedgerItem, Ledger, Category, InstituteAccount, MahalluAccount, MasterWallet, Institute, DevelopmentProject].forEach(stubModel);
   });
   after(() => restorers.reverse().forEach((r) => r()));
@@ -257,9 +260,10 @@ describe('account balances', () => {
     test('a manual create cannot name a source or sourceId: it is stored as manual with no sourceId', async () => {
       const l = ledger();
       const forgedSource = String(oid());
-      const out = await send(master.createLedgerItem, asMahall({ body: item(l, { instituteId: INST_1, source: 'salary', sourceId: forgedSource, accountId: String(oid()) }) }));
+      const out = await send(master.createLedgerItem, asMahall({ body: item(l, { instituteId: INST_1, source: 'salary', sourceId: forgedSource, accountId: String(oid()), voucherNo: 'FORGED' }) }));
       assert.equal(out.status, 201, JSON.stringify(out.body));
       const saved = callsOf('LedgerItem.save')[0].doc;
+      assert.match(saved.voucherNo, /^ledger_voucher-\d+$/, 'a manual entry gets the next ledger voucher number, never the body\'s');
       assert.equal(saved.source, 'manual');
       assert.equal(saved.sourceId, undefined);
       assert.equal(saved.accountId, undefined);

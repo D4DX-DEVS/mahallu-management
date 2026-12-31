@@ -3,12 +3,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { requiredGenderSchema } from '../memberGender';
+import { requiredDateOfBirthSchema, requiredNameMlSchema, requiredPhoneSchema } from '../memberRequired';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FiSave } from 'react-icons/fi';
 import { RiHome5Line, RiLock2Line } from 'react-icons/ri';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import Alert from '@/components/ui/Alert';
 import Checkbox from '@/components/ui/Checkbox';
@@ -35,7 +37,6 @@ import { memberService } from '@/services/memberService';
 import { familyService } from '@/services/familyService';
 import { tenantService } from '@/services/tenantService';
 import { instituteService } from '@/services/instituteService';
-import { facilityService } from '@/services/surveyService';
 import { fetchAllPages } from '@/services/api';
 import { Family } from '@/types';
 import { useAuthStore } from '@/store/authStore';
@@ -44,11 +45,10 @@ import { errorMessage } from '@/utils/errors';
 import { toast } from '@/store/toastStore';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { sanitizeDigits } from '@/utils/validation';
 
 const memberSchemaShape = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Enter the member’s name'),
-  nameMl: z.string().max(200, 'Please keep the name to 200 characters or less.').optional(),
+  nameMl: requiredNameMlSchema,
   familyId: z.string().max(200, 'Please keep the family to 200 characters or less.').min(1, 'Choose a family'),
   familyName: z.string().max(200, 'Please keep the family name to 200 characters or less.').optional(),
   age: z.preprocess(
@@ -61,10 +61,7 @@ const memberSchemaShape = z.object({
     .optional()
     .or(z.literal('')),
   healthStatus: z.string().max(200, 'Please keep the health status to 200 characters or less.').optional(),
-  phone: z
-    .string()
-    .optional()
-    .refine((val) => !val || /^\d{10}$/.test(val), { message: 'Enter 10 digits' }),
+  phone: requiredPhoneSchema,
   education: z.string().max(200, 'Please keep the education to 200 characters or less.').optional(),
   maritalStatus: z.enum(['single', 'married', 'divorced', 'widowed']).optional().or(z.literal('')),
   marriageCount: z.preprocess(
@@ -82,18 +79,11 @@ const memberSchemaShape = z.object({
   localityFacilityId: z.string().max(200, 'Please keep the locality facility to 200 characters or less.').optional(),
   ...socioEconomicSchemaFields,
   ...conditionalSchemaFields,
+  // Required on a new member (after the shared, optional edit-form field it replaces).
+  dateOfBirth: requiredDateOfBirthSchema,
 });
 
-// Only the family head signs in, with their phone number as the sign-in name: a head needs one.
-const memberSchema = withConditionalRules(memberSchemaShape).superRefine((data, ctx) => {
-  if (data.isFamilyHead && !data.phone) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['phone'],
-      message: 'Enter the family head’s phone number. They sign in with it.',
-    });
-  }
-});
+const memberSchema = withConditionalRules(memberSchemaShape);
 
 // Inferred off the plain object shape (not the superRefine wrapper) so the
 // concrete object type survives — resolving it off the wrapped ZodEffects
@@ -102,13 +92,12 @@ type MemberFormData = z.infer<typeof memberSchemaShape>;
 
 export default function CreateMember() {
   const navigate = useNavigate();
-  const { isSuperAdmin } = useAuthStore();
+  const { user, isSuperAdmin } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [families, setFamilies] = useState<Family[]>([]);
   const [loadingFamilies, setLoadingFamilies] = useState(true);
   const [educationOptions, setEducationOptions] = useState<string[]>([]);
   const [institutes, setInstitutes] = useState<any[]>([]);
-  const [facilities, setFacilities] = useState<any[]>([]);
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [addFamilyOpen, setAddFamilyOpen] = useState(false);
   const [studyPlace, setStudyPlace] = useState('');
@@ -122,6 +111,7 @@ export default function CreateMember() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -170,15 +160,14 @@ export default function CreateMember() {
   const fetchFamilies = async () => {
     try {
       setLoadingFamilies(true);
-      // Every family, institute and facility, not just the API's default page of 10 of each.
-      const [allFamilies, allInstitutes, allFacilities] = await Promise.all([
+      // Every family and institute, not just the API's default page of 10 of each.
+      // A survey user may not list institutes: that must not cost them the families.
+      const [allFamilies, allInstitutes] = await Promise.all([
         fetchAllPages((p) => familyService.getAll(p)),
-        fetchAllPages((p) => instituteService.getAll(p)),
-        fetchAllPages((p) => facilityService.getAll(p)),
+        fetchAllPages((p) => instituteService.getAll(p)).catch(() => []),
       ]);
       setFamilies(allFamilies);
       setInstitutes(allInstitutes);
-      setFacilities(allFacilities);
 
       const { currentTenantId, user } = useAuthStore.getState();
       const tid = extractTenantId(user, currentTenantId);
@@ -232,14 +221,15 @@ export default function CreateMember() {
         ...normalizeConditionalFields(data),
       };
       const created = await memberService.create(memberData);
-      if (data.isFamilyHead) {
+      if (data.isFamilyHead && (isSuperAdmin || user?.role === 'mahall')) {
         // A family head gets a sign-in: land on their page, where it is shown and can be shared.
         toast.success('Family head saved. Their sign-in details are ready to share.');
         navigate(ROUTES.MEMBERS.DETAIL(created.id));
         return;
       }
       // Creating a family toasts; creating a member used to navigate silently.
-      toast.success('Member saved');
+      // Only the Mahallu admin sees a head's sign-in details (MemberDetail), so a survey user is told who has them.
+      toast.success(data.isFamilyHead ? 'Family head saved. The Mahallu admin can share their sign-in details.' : 'Member saved');
       navigate(returnPath);
     } catch (err: any) {
       setError(errorMessage(err, { action: 'save this member' }));
@@ -306,7 +296,7 @@ export default function CreateMember() {
     <>
       <PageHeader
         title="New member"
-        description="Only the family and the member’s name are required. Everything else can be added later."
+        description="The family and the personal details (name, name in Malayalam, date of birth, phone and gender) are required. Everything else can be added later."
         breadcrumbs={[{ label: 'Members', path: ROUTES.MEMBERS.LIST }]}
       />
 
@@ -412,7 +402,9 @@ export default function CreateMember() {
                 {...register('nameMl')}
                 placeholder="അഹമ്മദ് അലി"
                 className="font-malayalam"
-                helperText="Optional. Used on certificates printed in Malayalam."
+                error={errors.nameMl?.message}
+                required
+                helperText="Used on certificates printed in Malayalam."
               />
 
               <DatePicker
@@ -420,7 +412,8 @@ export default function CreateMember() {
                 value={dateOfBirth || ''}
                 onChange={(value) => setValue('dateOfBirth', value, { shouldValidate: true, shouldDirty: true })}
                 error={errors.dateOfBirth?.message}
-                helperText="Age below is calculated automatically once this is set."
+                required
+                helperText="The age is worked out from it."
                 captionLayout="dropdown"
                 minDate={EARLIEST_DOB}
                 maxDate={LATEST_DOB}
@@ -435,21 +428,17 @@ export default function CreateMember() {
                 error={errors.age?.message}
                 min={0}
                 max={150}
-                disabled={!!dateOfBirth}
+                disabled
+                placeholder="Fills in from the date of birth"
                 helperText={dateOfBirth ? 'Calculated from date of birth.' : undefined}
               />
 
-              <Input
+              <PhoneField
+                control={control}
+                name="phone"
                 label="Phone"
-                type="tel"
-                inputMode="numeric"
-                {...register('phone')}
-                onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.phone?.message}
-                placeholder="9876543210"
-                maxLength={10}
-                required={Boolean(isFamilyHead)}
-                helperText={isFamilyHead ? 'The family head signs in with this number.' : undefined}
+                required
+                helperText={isFamilyHead ? 'The family head signs in with this number.' : 'A child can use a parent’s number.'}
               />
 
               <RadioCardGroup
@@ -624,7 +613,8 @@ export default function CreateMember() {
         </Card>
 
         {/* Actions stay in reach instead of sitting at the foot of a long scroll. */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur md:pl-64">
+        {/* bottom-16 on a phone: sits on top of the footer nav (h-16), not under it. */}
+        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur md:bottom-0 md:pl-64">
           <div className="mx-auto flex gap-2 flex-col-reverse sm:flex-row sm:justify-end sm:gap-2 max-w-content sm:items-center">
             <Button type="button" variant="outline" onClick={handleCancel}>
               Cancel

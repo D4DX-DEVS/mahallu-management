@@ -22,6 +22,7 @@ import {
 
 import { sendFailure } from '../utils/userMessages';
 import { reportReconciliationRequired, runUndos, sendReconciliationRequired } from '../utils/reconciliation';
+import { allocateNumber } from '../services/numberingService';
 
 /**
  * Access control for petty cash.
@@ -317,6 +318,9 @@ export const recordExpense = async (req: AuthRequest, res: Response) => {
       return sendBadRequest(res, 'Please choose a valid expense date.');
     }
 
+    // The voucher number is taken before any money moves, so a failure here needs no undo.
+    const voucherNo = await allocateNumber('petty_cash_voucher', String(fund.tenantId));
+
     // Take the money first, in ONE conditional update: the balance must still cover the amount at
     // the moment it is decremented, so parallel expenses can never overdraw the fund.
     const debited = await PettyCash.findOneAndUpdate(
@@ -337,6 +341,7 @@ export const recordExpense = async (req: AuthRequest, res: Response) => {
       description: description.trim(),
       categoryId: categoryId || undefined,
       receiptNo,
+      voucherNo,
       date: expenseDate,
       createdBy: req.user?._id,
     });

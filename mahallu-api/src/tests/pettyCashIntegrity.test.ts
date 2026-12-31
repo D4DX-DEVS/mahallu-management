@@ -6,6 +6,8 @@ import Institute from '../models/Institute';
 import { Category } from '../models/MasterAccount';
 import * as ledgerService from '../services/ledgerPostingService';
 import * as petty from '../controllers/pettyCashController';
+import * as numbering from '../services/numberingService';
+import { fakeAllocateNumber } from './support/numbering';
 
 /**
  * Petty cash: the balance can never be overdrawn, never drifts from the transactions, and a replenishment posts
@@ -70,6 +72,7 @@ const asFundDoc = (doc: Doc) => {
 // runs in one process (npm test).
 describe('petty cash integrity', () => {
   before(() => {
+    stub(numbering, 'allocateNumber', fakeAllocateNumber()); // voucher numbers are not what this suite tests
     stub(console, 'error', () => {});
     stub(Institute, 'findById', (id: any) => chain({ _id: id, tenantId: T_A }));
     stub(Category, 'findById', (id: any) => chain({ _id: id, tenantId: T_A, instituteId: INST_1 }));
@@ -174,6 +177,15 @@ describe('petty cash integrity', () => {
       assert.equal(balanceOf(fund), 0);
       assert.equal(expensesOf(fund).length, 10, 'one transaction per taken amount, none for refused ones');
       assert.equal(expensesOf(fund).reduce((s, t) => s + t.amount, 0), 100);
+    });
+
+    test('every expense carries its own voucher number; one sent in the body is ignored', async () => {
+      const fund = seedFund();
+      assert.equal((await expense(fund, 10, { voucherNo: 'FORGED' })).status, 201);
+      assert.equal((await expense(fund, 10)).status, 201);
+      const vouchers = expensesOf(fund).map((t) => t.voucherNo);
+      assert.equal(new Set(vouchers).size, 2);
+      for (const v of vouchers) assert.match(v, /^petty_cash_voucher-\d+$/);
     });
 
     test('30 parallel expenses of mixed sizes: the money taken always equals the transactions recorded', async () => {

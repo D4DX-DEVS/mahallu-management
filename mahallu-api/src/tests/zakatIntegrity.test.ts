@@ -405,6 +405,14 @@ describe('distributions', () => {
     assert.equal(world.accountABalance(), 600);
   });
 
+  test('each distribution gets the next voucher number; a number in the body is ignored', async () => {
+    const b = seedBeneficiary();
+    await call(createZakat, { ...world.asAdmin(), body: { payerName: 'Donor', amount: 1000, paymentDate: '2026-03-02' } });
+    assert.equal((await distribute(b, { voucherNo: 'FORGED', postToLedger: false })).status, 201);
+    assert.equal((await distribute(b, { postToLedger: false })).status, 201);
+    assert.deepEqual(world.stores.distribution.docs.map((d) => d.voucherNo), ['ZD-0001', 'ZD-0002']);
+  });
+
   test('a ledger failure leaves NO row behind, so a retry cannot duplicate it', async () => {
     const b = seedBeneficiary();
     world.stores.ledgerItem.failOn('LedgerItem.findOneAndUpdate', new Error('ledger unavailable'));

@@ -24,6 +24,8 @@ export interface ZakatDistribution {
   type: 'regular' | 'monthly' | 'fitr' | 'qurbani';
   paymentMethod?: string;
   receiptNo?: string;
+  /** Auto-numbered in the Mahallu's voucher format (Settings > Numbering). */
+  voucherNo?: string;
   remarks?: string;
 }
 

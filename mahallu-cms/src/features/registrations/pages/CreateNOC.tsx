@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import RichTextEditor from '@/components/ui/RichTextEditor';
 import { ROUTES } from '@/constants/routes';
@@ -18,7 +19,7 @@ import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 import { useMemberAutofill } from '@/hooks/useMemberAutofill';
 import { applicantFill } from '@/utils/memberAutofill';
 
@@ -80,6 +81,7 @@ export default function CreateNOC() {
   const [members, setMembers] = useState<Member[]>([]);
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -182,16 +184,7 @@ export default function CreateNOC() {
                 className="font-malayalam"
               />
             </div>
-            <Input
-              label="Applicant Phone"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              {...register('applicantPhone')}
-              onChange={(e) => setValue('applicantPhone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-              placeholder="Phone Number"
-              error={errors.applicantPhone?.message}
-            />
+            <PhoneField control={control} name="applicantPhone" label="Applicant Phone" />
             <Input
               label="Purpose Title"
               {...register('purposeTitle')}

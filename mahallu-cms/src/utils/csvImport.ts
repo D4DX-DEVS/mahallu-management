@@ -1,6 +1,7 @@
 /*
- * Pure helpers behind the CSV import dialog (components/BulkImportCsv.tsx): reading a CSV file into rows, and
- * turning a refused import's response into lines a person can act on.
+ * Pure helpers behind the import dialogs (components/BulkImportCsv.tsx and components/ExcelImport.tsx): reading a
+ * file's cells into rows, sending them in batches, and turning a refused import's response into lines a person can
+ * act on. Reading the Excel file itself is in excelFile.ts.
  *
  * No React, no imports of its own, so it can be tested directly with `node --test`.
  */
@@ -14,10 +15,22 @@ export interface ColumnSpec {
    * its row before anything is sent.
    */
   normalize?: (value: string) => { value: string } | { error: string };
+  /* ---- For the Excel template (excelFile.ts) ---- */
+  /** Offered as a dropdown. */
+  choices?: string[];
+  /** The dropdown only suggests: any other text may be typed. */
+  freeText?: boolean;
+  hint?: string;
+  example?: string;
+  /** Read when a file has the column, but left out of the template. */
+  notInTemplate?: boolean;
 }
 
-/** The most rows one import may carry (the API enforces the same limit). */
+/** The most rows one request may carry (the API enforces the same limit). */
 export const MAX_IMPORT_ROWS = 500;
+
+/** The most rows one Excel file may carry. They are sent in batches (importInBatches). */
+export const MAX_FILE_ROWS = 5000;
 
 /** How many of the server's row errors the dialog lists before summarising the rest as "+N more". */
 export const MAX_ROW_ERRORS_SHOWN = 10;
@@ -50,41 +63,60 @@ export function parseCsvLine(line: string): string[] {
 export interface ParseResult {
   rows: Record<string, string>[];
   errors: string[];
+  /** The spreadsheet row each entry of `rows` came from. */
+  rowNumbers: number[];
+  /** Header cells that match no column: their values are not imported. */
+  unknownColumns: string[];
+}
+
+/** A file's cells, before the columns are applied. */
+export interface Sheet {
+  header: string[];
+  /** `row` is the number the spreadsheet shows beside the record (the header is row 1). */
+  records: { row: number; cells: string[] }[];
 }
 
 /** Rows are numbered the way a spreadsheet shows them: the header is row 1, the first record row 2. */
-export function parseCsv(text: string, columns: ColumnSpec[]): ParseResult {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) {
-    return { rows: [], errors: ['File needs a header row and at least one data row'] };
-  }
+export function parseCsv(text: string, columns: ColumnSpec[], maxRows: number = MAX_IMPORT_ROWS): ParseResult {
+  const [header, ...lines] = text.split(/\r?\n/).filter((l) => l.trim()).map(parseCsvLine);
+  return parseSheet({ header: header ?? [], records: lines.map((cells, i) => ({ row: i + 2, cells })) }, columns, maxRows);
+}
 
-  const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/\s+/g, ''));
-  const colIndex = (name: string) => header.indexOf(name);
+/** "House Name (Malayalam) *" -> "housenamemalayalam" */
+const headerKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Applies the columns to a file's cells. A header cell may hold a column's key or its label. */
+export function parseSheet({ header, records }: Sheet, columns: ColumnSpec[], maxRows: number): ParseResult {
+  const failed = (error: string): ParseResult => ({ rows: [], errors: [error], rowNumbers: [], unknownColumns: [] });
+  if (records.length === 0) return failed('File needs a header row and at least one data row');
+
+  const headerKeys = header.map(headerKey);
+  const indexOf = new Map(
+    columns.map((c) => {
+      const byKey = headerKeys.indexOf(headerKey(c.key));
+      return [c.key, byKey >= 0 ? byKey : headerKeys.indexOf(headerKey(c.label))];
+    })
+  );
 
   // Check required columns
-  const missingColumns = columns
-    .filter((c) => c.required)
-    .filter((c) => colIndex(c.key.toLowerCase()) === -1);
-
+  const missingColumns = columns.filter((c) => c.required && indexOf.get(c.key) === -1);
   if (missingColumns.length > 0) {
-    return {
-      rows: [],
-      errors: [`Missing required columns: ${missingColumns.map((c) => c.label).join(', ')}`],
-    };
+    return failed(`Missing required columns: ${missingColumns.map((c) => c.label).join(', ')}`);
   }
 
+  const known = new Set(indexOf.values());
+  const unknownColumns = header.filter((text, i) => text.trim() && !known.has(i));
   const rows: Record<string, string>[] = [];
+  const rowNumbers: number[] = [];
   const errors: string[] = [];
 
-  lines.slice(1).forEach((line, i) => {
-    const cells = parseCsvLine(line);
+  records.forEach(({ row: rowNumber, cells }) => {
     const row: Record<string, string> = {};
     const cellErrors: string[] = [];
     let hasData = false;
 
     columns.forEach((col) => {
-      const idx = colIndex(col.key.toLowerCase());
+      const idx = indexOf.get(col.key) ?? -1;
       const value = idx >= 0 ? cells[idx] : '';
       if (value) {
         hasData = true;
@@ -95,12 +127,12 @@ export function parseCsv(text: string, columns: ColumnSpec[]): ParseResult {
     });
 
     if (!hasData) {
-      errors.push(`Row ${i + 2}: is empty`);
+      errors.push(`Row ${rowNumber}: is empty`);
       return;
     }
 
     if (cellErrors.length > 0) {
-      errors.push(`Row ${i + 2}: ${cellErrors.join(' ')}`);
+      errors.push(`Row ${rowNumber}: ${cellErrors.join(' ')}`);
       return;
     }
 
@@ -108,20 +140,55 @@ export function parseCsv(text: string, columns: ColumnSpec[]): ParseResult {
     const missingRequired = columns.filter((c) => c.required && !row[c.key]);
     if (missingRequired.length > 0) {
       errors.push(
-        `Row ${i + 2}: missing required field(s) ${missingRequired.map((c) => c.label).join(', ')}`
+        `Row ${rowNumber}: missing required field(s) ${missingRequired.map((c) => c.label).join(', ')}`
       );
       return;
     }
 
     rows.push(row);
+    rowNumbers.push(rowNumber);
   });
 
-  if (rows.length > MAX_IMPORT_ROWS) {
-    errors.push(`Maximum ${MAX_IMPORT_ROWS} rows per import (found ${rows.length})`);
+  if (rows.length > maxRows) {
+    errors.push(`Maximum ${maxRows} rows per import (found ${rows.length})`);
   }
 
-  return { rows, errors };
+  return { rows, errors, rowNumbers, unknownColumns };
 }
+
+/* ---- Column kinds for the Excel template ------------------------------------------------------------------ */
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/**
+ * A dropdown column. The label or the stored value is accepted, in any case. With `freeTextMax` any other text up to
+ * that length is accepted too; without it, only the listed values are.
+ */
+export const choiceColumn = (label: string, choices: Choice[], freeTextMax = 0): Omit<ColumnSpec, 'key'> => ({
+  label,
+  choices: choices.map((c) => c.label),
+  freeText: freeTextMax > 0,
+  normalize: (raw) => {
+    const text = raw.trim();
+    const match = choices.find((c) => [c.label, c.value].some((v) => v.toLowerCase() === text.toLowerCase()));
+    if (match) return { value: match.value };
+    if (freeTextMax > 0) return textColumn(label, freeTextMax).normalize!(text);
+    return { error: `${label} "${text}" is not in the list. Choose one from the dropdown.` };
+  },
+});
+
+export const yesNoColumn = (label: string): Omit<ColumnSpec, 'key'> =>
+  choiceColumn(label, [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]);
+
+/** A text column with the length limit the form has. */
+export const textColumn = (label: string, max: number): Omit<ColumnSpec, 'key'> => ({
+  label,
+  normalize: (raw) =>
+    raw.length > max ? { error: `${label} must be ${max} characters or less.` } : { value: raw },
+});
 
 /* ---- What the server says when it refuses an import ------------------------------------------------------
  * A refused import answers 400 with `{ message, errors: [{ row, message }] }`, where `row` counts the submitted
@@ -188,4 +255,64 @@ export function formatServerRowErrors(error: unknown, max: number = MAX_ROW_ERRO
   const lines = rows.slice(0, limit).map(formatRowError);
   const rest = rows.length - lines.length;
   return rest > 0 ? [...lines, `+${rest} more`] : lines;
+}
+
+/* ---- Sending a file larger than one request ------------------------------------------------------------- */
+
+/** Small enough that a batch full of family heads (each gets a sign-in) is answered well before a timeout. */
+export const IMPORT_BATCH_SIZE = 100;
+
+export interface SendResult {
+  imported: number;
+  signInsFailed?: number;
+}
+export type SendRows = (rows: Record<string, string>[], options: { dryRun: boolean }) => Promise<SendResult>;
+
+/** Saving stopped part-way: the first `saved` rows are in, the rest are not. */
+export class PartialImportError extends Error {
+  saved: number;
+  constructor(saved: number) {
+    super(`Import stopped after ${saved} rows`);
+    this.saved = saved;
+  }
+}
+
+/**
+ * Has the server check every row first, and saves only when it accepts them all, so a mistake near the end of the
+ * file does not leave half of it saved. Row errors come back counted over the whole file, from 1.
+ */
+export async function importInBatches(
+  rows: Record<string, string>[],
+  send: SendRows,
+  onProgress: (saved: number) => void = () => undefined
+): Promise<Required<SendResult> & { rowErrors: RowError[] }> {
+  const starts = Array.from({ length: Math.ceil(rows.length / IMPORT_BATCH_SIZE) }, (_, i) => i * IMPORT_BATCH_SIZE);
+  const batch = (start: number) => rows.slice(start, start + IMPORT_BATCH_SIZE);
+
+  const rowErrors: RowError[] = [];
+  for (const start of starts) {
+    try {
+      await send(batch(start), { dryRun: true });
+    } catch (error) {
+      const found = extractRowErrors(error);
+      if (found.length === 0) throw error;
+      rowErrors.push(...found.map(({ row, message }) => ({ row: row + start, message })));
+    }
+  }
+  if (rowErrors.length > 0) return { imported: 0, signInsFailed: 0, rowErrors };
+
+  let imported = 0;
+  let signInsFailed = 0;
+  for (const start of starts) {
+    try {
+      const result = await send(batch(start), { dryRun: false });
+      imported += result.imported;
+      signInsFailed += result.signInsFailed ?? 0;
+    } catch (error) {
+      if (imported === 0) throw error;
+      throw new PartialImportError(imported);
+    }
+    onProgress(imported);
+  }
+  return { imported, signInsFailed, rowErrors: [] };
 }

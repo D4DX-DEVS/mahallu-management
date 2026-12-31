@@ -69,7 +69,7 @@ const FRIENDLY = [
   'Please enter the house name.',
   'Registration must be approved before issuing a certificate',
   "We couldn't find that nikah registration. It may have been removed.",
-  'Invalid Indian phone number. Provide a 10-digit number with optional +91.',
+  'Invalid phone number. Provide a 10-digit Indian number, or one with + and its country code.',
   'The passwords do not match. Please enter the same password twice.',
   'Date of birth cannot be in the future',
   'A ledger entry needs a valid amount.',

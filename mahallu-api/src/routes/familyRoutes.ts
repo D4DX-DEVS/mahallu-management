@@ -47,7 +47,8 @@ router.use(allowRoles(['super_admin', 'mahall', 'survey', 'institute']));
  *         schema: { type: string }
  *       - in: query
  *         name: status
- *         schema: { type: string, enum: [approved, unapproved, pending] }
+ *         description: approved, unapproved or pending; several can be given separated by commas
+ *         schema: { type: string }
  *       - in: query
  *         name: page
  *         schema: { type: integer }
@@ -68,7 +69,8 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *     summary: Bulk import families
  *     tags: [Families]
  *     description: |
- *       Import up to 500 families at once (CSV parsed client-side into JSON rows).
+ *       Import up to 500 families at once (the Excel/CSV file is parsed client-side into JSON rows).
+ *       Nothing is saved when any row is refused.
  *       **Access:** Super Admin, Mahall Admin
  *     security:
  *       - bearerAuth: []
@@ -80,6 +82,9 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *             type: object
  *             required: [families]
  *             properties:
+ *               dryRun:
+ *                 type: boolean
+ *                 description: Only check the rows; nothing is saved
  *               families:
  *                 type: array
  *                 maxItems: 500
@@ -107,6 +112,23 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *                       type: string
  *                     varisangyaGrade:
  *                       type: string
+ *                     houseNo:
+ *                       type: string
+ *                     wardNumber:
+ *                       type: string
+ *                     economicStatus:
+ *                       type: string
+ *                     welfareStatus:
+ *                       type: string
+ *                     housingType:
+ *                       type: string
+ *                     specialRequirements:
+ *                       type: string
+ *               varisangyaGrades:
+ *                 type: array
+ *                 description: The grades of every row, when the file is sent in parts. Grades missing from the Mahallu settings are added there in serial order, at the default varisangya amount.
+ *                 items:
+ *                   type: string
  *     responses:
  *       201:
  *         description: Number of families imported
@@ -221,7 +243,7 @@ router.post('/', createFamilyValidation, validationHandler, createFamily);
  *   put:
  *     summary: Update family
  *     tags: [Families]
- *     description: Update family details
+ *     description: Update family details. Only the Mahallu admin or a super admin may change `status`; anyone else gets a 403.
  *     security:
  *       - bearerAuth: []
  *     parameters:

@@ -141,10 +141,12 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  * @swagger
  * /members/bulk-import:
  *   post:
- *     summary: Bulk import members to a family
+ *     summary: Bulk import members
  *     tags: [Members]
  *     description: |
- *       Import up to 500 members to a family at once (CSV parsed client-side into JSON rows).
+ *       Import up to 500 members at once (the Excel/CSV file is parsed client-side into JSON rows). Send
+ *       `familyId` to put every row in that family, or leave it out and give each row its own `familyId`.
+ *       Nothing is saved when any row is refused. A row marked as family head also gets a sign-in.
  *       **Access:** Super Admin, Mahall Admin
  *     security:
  *       - bearerAuth: []
@@ -154,18 +156,26 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [familyId, members]
+ *             required: [members]
  *             properties:
  *               familyId:
  *                 type: string
- *                 description: The ID of the family to import members into
+ *                 description: The family every row goes into; when left out, each row needs its own familyId
+ *               dryRun:
+ *                 type: boolean
+ *                 description: Only check the rows; nothing is saved
  *               members:
  *                 type: array
  *                 maxItems: 500
  *                 items:
  *                   type: object
- *                   required: [name]
+ *                   required: [name, nameMl, gender, dateOfBirth, phone]
+ *                   description: Also takes the New member form's optional fields (relationship, bloodGroup, skills ...)
  *                   properties:
+ *                     familyId:
+ *                       type: string
+ *                     isFamilyHead:
+ *                       type: boolean
  *                     name:
  *                       type: string
  *                     nameMl:
@@ -173,8 +183,13 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  *                     gender:
  *                       type: string
  *                       enum: [male, female]
- *                     age:
- *                       type: integer
+ *                     dateOfBirth:
+ *                       type: string
+ *                       format: date
+ *                       description: YYYY-MM-DD, not in the future; the age is worked out from it
+ *                     phone:
+ *                       type: string
+ *                       description: 10 digits for an Indian number, or + and the country code for any other (+971501234567)
  *                     maritalStatus:
  *                       type: string
  *                       enum: [single, married, divorced, widowed]
@@ -253,18 +268,23 @@ router.get('/:id', getMemberValidation, validationHandler, getMemberById);
  *             $ref: '#/components/schemas/CreateMemberRequest'
  *           examples:
  *             basicMember:
- *               summary: Create basic member
+ *               summary: Create a member with the required details
  *               value:
  *                 name: 'Ahmed Ali'
+ *                 nameMl: 'അഹമ്മദ് അലി'
  *                 familyId: '507f1f77bcf86cd799439013'
  *                 familyName: 'Al-Hamd House'
+ *                 dateOfBirth: '1990-05-14'
+ *                 phone: '9876543210'
+ *                 gender: 'male'
  *             completeMember:
  *               summary: Create member with all details
  *               value:
  *                 name: 'Ahmed Ali'
+ *                 nameMl: 'അഹമ്മദ് അലി'
  *                 familyId: '507f1f77bcf86cd799439013'
  *                 familyName: 'Al-Hamd House'
- *                 age: 25
+ *                 dateOfBirth: '2001-02-20'
  *                 gender: 'male'
  *                 bloodGroup: 'O +ve'
  *                 healthStatus: 'Healthy'

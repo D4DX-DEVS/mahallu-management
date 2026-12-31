@@ -17,6 +17,7 @@ export interface MemberOverviewResponse {
       mahallId?: string;
       varisangyaGrade?: string;
       contactNo?: string;
+      wardNumber?: string;
       area?: string;
       place?: string;
       status?: string;
@@ -36,6 +37,8 @@ export interface MemberOverviewResponse {
       zakatCount: number;
     };
   };
+  /** The member's own Mahallu. */
+  mahallu?: { educationOptions?: string[] } | null;
   mahalluStatistics: {
     users: number;
     families: number;
@@ -65,12 +68,31 @@ export interface VarisangyaRecord {
   receiptNo?: string;
   paymentMethod?: string;
   remarks?: string;
-  status: 'paid';
+  status: 'paid' | 'pending' | 'rejected';
+  /** Months this payment pays for ('YYYY-MM'), and advance / arrears. */
+  periodFrom?: string;
+  periodTo?: string;
+  coverage?: 'regular' | 'advance' | 'arrears' | 'mixed';
+}
+
+/** Where the family / the member's own varisangya stands for the year. */
+export interface VarisangyaStanding {
+  year: number;
+  monthlyAmount: number;
+  monthsDue: number;
+  expectedAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  advanceAmount: number;
+  paidMonths: number;
+  paidThrough: string | null;
 }
 
 export interface MemberVarisangyaResponse {
   memberVarisangya: VarisangyaRecord[];
   familyVarisangya: VarisangyaRecord[];
+  /** null for a member with no personal varisangya (or when it could not be worked out). */
+  dues?: { family: VarisangyaStanding | null; personal: VarisangyaStanding | null };
   summary: {
     memberTotal: number;
     memberCount: number;
@@ -276,13 +298,7 @@ export const memberPortalService = {
   },
 
   /** A Family Head adds a person to their own family; the server picks the family and Mahallu. */
-  addFamilyMember: async (data: {
-    name: string;
-    relationship?: string;
-    gender?: string;
-    dateOfBirth?: string;
-    phone?: string;
-  }) => {
+  addFamilyMember: async (data: Record<string, unknown>) => {
     const response = await api.post<{ success: boolean; message: string; loginAccountCreated: boolean; data: FamilyMember }>(
       '/member-user/family-members',
       data

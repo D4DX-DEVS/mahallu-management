@@ -11,12 +11,14 @@ import Table from '@/components/ui/Table';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import BulkImportCsv, { ColumnSpec } from '@/components/BulkImportCsv';
 import { normalizeGenderCell } from '@/features/members/memberGender';
+import { normalizeDateOfBirthCell, normalizePhoneCell } from '@/features/members/memberRequired';
 import { TableColumn } from '@/types';
 import { ROUTES } from '@/constants/routes';
 import { familyService } from '@/services/familyService';
 import { memberService } from '@/services/memberService';
 import { Family, Member } from '@/types';
 import { formatDate } from '@/utils/format';
+import { useAuthStore } from '@/store/authStore';
 import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage, pluralise } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
@@ -24,18 +26,20 @@ import { toTitleCase } from '@/utils/format';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import StatusBadge from '@/components/ui/StatusBadge';
 
+// The personal details are required, as on the New member form; the age is worked out from the date of birth.
 const MEMBER_COLUMNS: ColumnSpec[] = [
   { key: 'name', label: 'Name', required: true },
-  { key: 'nameMl', label: 'Name (Malayalam)' },
+  { key: 'nameMl', label: 'Name (Malayalam)', required: true },
   { key: 'gender', label: 'Gender', required: true, normalize: normalizeGenderCell },
-  { key: 'age', label: 'Age' },
+  { key: 'dateOfBirth', label: 'Date of Birth', required: true, normalize: normalizeDateOfBirthCell },
+  { key: 'phone', label: 'Phone', required: true, normalize: normalizePhoneCell },
   { key: 'maritalStatus', label: 'Marital Status' },
   { key: 'education', label: 'Education' },
   { key: 'occupation', label: 'Occupation' },
 ];
 
 const MEMBER_TEMPLATE =
-  'name,nameMl,gender,age,maritalStatus,education,occupation\nAhmed Ali,അഹമ്മദ് അലി,male,30,married,Bachelor,Engineer\nFatima Ahmed,ഫാറ്റിമ അഹമ്മദ്,female,28,married,Bachelor,Homemaker\n';
+  'name,nameMl,gender,dateOfBirth,phone,maritalStatus,education,occupation\nAhmed Ali,അഹമ്മദ് അലി,male,14-05-1995,9876543210,married,Bachelor,Engineer\nFatima Ahmed,ഫാറ്റിമ അഹമ്മദ്,female,02-11-1997,9876543210,married,Bachelor,Homemaker\n';
 
 export default function FamilyDetail() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +56,9 @@ export default function FamilyDetail() {
     null
   );
   const [deletingMember, setDeletingMember] = useState(false);
+  /* The API takes a bulk import from the Mahallu admin and the super admin only. */
+  const { user, isSuperAdmin } = useAuthStore();
+  const canImport = isSuperAdmin || user?.role === 'mahall';
 
   useEffect(() => {
     if (id) {
@@ -154,7 +161,7 @@ export default function FamilyDetail() {
       },
     },
     { key: 'bloodGroup', label: 'Blood Group', width: '9.75rem', render: (bg) => bg || '-' },
-    { key: 'phone', label: 'Phone', width: '6.75rem', render: (phone) => phone || '-' },
+    { key: 'phone', label: 'Phone', width: '9.5rem', render: (phone) => phone || '-' },
     {
       key: 'actions',
       label: 'Actions',
@@ -264,9 +271,11 @@ export default function FamilyDetail() {
             Members <span className="font-normal tabular-nums text-muted-foreground">· {members.length}</span>
           </h2>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setIsImportOpen(true)} icon={<FiUpload />} collapseLabel>
-              Import
-            </Button>
+            {canImport && (
+              <Button size="sm" variant="outline" onClick={() => setIsImportOpen(true)} icon={<FiUpload />} collapseLabel>
+                Import
+              </Button>
+            )}
             {/* The new member belongs to this family: the form opens with it filled in and locked. */}
             <Link to={`${ROUTES.MEMBERS.CREATE}?familyId=${family.id}`}>
               <Button size="sm" icon={<FiPlus />} collapseLabel>Add member</Button>

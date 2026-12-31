@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { isStoredPhone } from '../shared/phoneNumber';
 import { EMAIL_KEEP_AS_TYPED } from './common';
 
 // Programs use the Institute model with type='program'
@@ -25,8 +26,8 @@ export const createProgramValidation = [
   body('contactNo')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[0-9]{10,11}$/)
-    .withMessage('Please choose either 10 or 11 digits.'),
+    .custom((value) => /^[0-9]{10,11}$/.test(value) || isStoredPhone(value))
+    .withMessage('Please enter 10 or 11 digits, or a full number with its country code.'),
   body('email')
     .optional({ checkFalsy: true })
     .trim()
@@ -65,8 +66,8 @@ export const updateProgramValidation = [
   body('contactNo')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[0-9]{10,11}$/)
-    .withMessage('Please choose either 10 or 11 digits.'),
+    .custom((value) => /^[0-9]{10,11}$/.test(value) || isStoredPhone(value))
+    .withMessage('Please enter 10 or 11 digits, or a full number with its country code.'),
   body('email')
     .optional({ checkFalsy: true })
     .trim()

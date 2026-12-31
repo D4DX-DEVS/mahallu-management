@@ -4,6 +4,7 @@ import { FiCreditCard, FiDollarSign, FiPlus } from 'react-icons/fi';
 import TableCard from '@/components/ui/TableCard';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import Select from '@/components/ui/Select';
 import FilterPanel from '@/components/ui/FilterPanel';
 import { useDebounce } from '@/hooks/useDebounce';
 import StatCard from '@/components/ui/StatCard';
@@ -20,7 +21,10 @@ import {
   CollectionSummary,
   EMPTY_COLLECTION_SUMMARY,
   summarizeCollectionRows,
+  VarisangyaCoverage,
 } from '@/services/collectibleService';
+import { useMahalluName, varisangyaInvoice } from '../varisangyaInvoice';
+import { periodError } from '@/utils/varisangyaPeriod';
 import { fetchAllPages } from '@/services/api';
 import { buildVarisangyaColumns, getPayerName, getFamilyName } from '../varisangyaColumns';
 import { filterByDateRange } from '../varisangyaFilters';
@@ -43,6 +47,9 @@ export default function VarisangyaList() {
   const familyNameFilter = debouncedSearch;
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  /* Advance / arrears filter: '' = all, 'special' = anything not only for its own month. */
+  const [coverage, setCoverage] = useState<'' | VarisangyaCoverage | 'special'>('');
+  const mahalluName = useMahalluName();
   const [varisangyas, setVarisangyas] = useState<Varisangya[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +61,7 @@ export default function VarisangyaList() {
   const [isExporting, setIsExporting] = useState(false);
   const [editingRow, setEditingRow] = useState<Varisangya | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [editForm, setEditForm] = useState({ amount: 0, paymentDate: '', paymentMethod: '', remarks: '' });
+  const [editForm, setEditForm] = useState({ amount: 0, paymentDate: '', paymentMethod: '', remarks: '', periodFrom: '', periodTo: '' });
   const [deleteConfirm, setDeleteConfirm] = useState<Varisangya | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [verifyConfirm, setVerifyConfirm] = useState<Varisangya | null>(null);
@@ -66,7 +73,7 @@ export default function VarisangyaList() {
 
   useEffect(() => {
     fetchVarisangyas();
-  }, [currentPage, dateFrom, dateTo, familyNameFilter, itemsPerPage]);
+  }, [currentPage, dateFrom, dateTo, familyNameFilter, itemsPerPage, coverage]);
 
   const fetchVarisangyas = async () => {
     try {
@@ -74,9 +81,10 @@ export default function VarisangyaList() {
       setError(null);
       const hasFamilyFilter = familyNameFilter.trim().length > 0;
       // The date range is filtered by the server, which also totals the whole range.
-      const dateParams: { dateFrom?: string; dateTo?: string } = {};
+      const dateParams: { dateFrom?: string; dateTo?: string; coverage?: VarisangyaCoverage | 'special' } = {};
       if (dateFrom) dateParams.dateFrom = dateFrom;
       if (dateTo) dateParams.dateTo = dateTo;
+      if (coverage) dateParams.coverage = coverage;
       let data: Varisangya[];
       let total: number;
       let hasPagination: boolean;
@@ -131,6 +139,7 @@ export default function VarisangyaList() {
       const filters: Record<string, unknown> = {};
       if (dateFrom) filters.dateFrom = dateFrom;
       if (dateTo) filters.dateTo = dateTo;
+      if (coverage) filters.coverage = coverage;
       // The endpoint caps limit at 100 and 400s above it, so a single
       // limit:10000 request always failed - page through instead.
       let dataToExport = await fetchAllPages<Varisangya>((p) =>
@@ -187,16 +196,9 @@ export default function VarisangyaList() {
                 ? await resolveMemberName(getId(entry.memberId))
                 : await resolveFamilyName(getId(entry.familyId));
 
-              invoices.push({
-                title: title,
-                receiptNo: entry.receiptNo,
-                payerLabel: isMember ? 'Member' : 'Family',
-                payerName,
-                amount: entry.amount,
-                paymentDate: entry.paymentDate,
-                paymentMethod: entry.paymentMethod,
-                remarks: entry.remarks,
-              });
+              invoices.push(
+                varisangyaInvoice(entry, { label: isMember ? 'Member' : 'Family', name: payerName }, { title, mahalluName })
+              );
             }
 
             await exportInvoicesToPdf(
@@ -240,16 +242,11 @@ export default function VarisangyaList() {
         payerLabel = 'Unknown';
       }
 
-      const invoiceDetails: InvoiceDetails = {
-        title: 'Varisangya Payment',
-        receiptNo: entry.receiptNo,
-        payerLabel,
-        payerName: payerName ? toTitleCase(payerName) : '-',
-        amount: entry.amount,
-        paymentDate: entry.paymentDate,
-        paymentMethod: entry.paymentMethod,
-        remarks: entry.remarks,
-      };
+      const invoiceDetails: InvoiceDetails = varisangyaInvoice(
+        entry,
+        { label: payerLabel, name: payerName ? toTitleCase(payerName) : '-' },
+        { title: 'Varisangya Payment', mahalluName }
+      );
 
       await downloadInvoicePdf(invoiceDetails);
     } catch (error: any) {
@@ -265,11 +262,18 @@ export default function VarisangyaList() {
       paymentDate: row.paymentDate ? new Date(row.paymentDate).toISOString().split('T')[0] : '',
       paymentMethod: row.paymentMethod ?? '',
       remarks: row.remarks ?? '',
+      periodFrom: row.periodFrom ?? '',
+      periodTo: row.periodTo ?? '',
     });
   };
 
   const handleSaveEdit = async () => {
     if (!editingRow?.id) return;
+    const monthsProblem = periodError(editForm.periodFrom, editForm.periodTo);
+    if (monthsProblem) {
+      toast.error(monthsProblem);
+      return;
+    }
     try {
       setSavingEdit(true);
       await collectibleService.updateVarisangya(editingRow.id, {
@@ -277,6 +281,8 @@ export default function VarisangyaList() {
         paymentDate: editForm.paymentDate,
         paymentMethod: editForm.paymentMethod || undefined,
         remarks: editForm.remarks || undefined,
+        periodFrom: editForm.periodFrom || undefined,
+        periodTo: editForm.periodTo || undefined,
       });
       setEditingRow(null);
       await fetchVarisangyas();
@@ -343,7 +349,7 @@ export default function VarisangyaList() {
     },
   ];
 
-  const activeFilterCount = [dateFrom, dateTo].filter(Boolean).length;
+  const activeFilterCount = [dateFrom, dateTo, coverage].filter(Boolean).length;
   const isFiltered = Boolean(debouncedSearch) || activeFilterCount > 0;
 
   return (
@@ -380,6 +386,24 @@ export default function VarisangyaList() {
 
         {isFilterVisible && (
           <FilterPanel onClose={() => setIsFilterVisible(false)}>
+            <div className="w-full sm:w-52">
+              <Select
+                label="Payment type"
+                value={coverage}
+                onChange={(e) => {
+                  setCoverage(e.target.value as typeof coverage);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All payments' },
+                  { value: 'special', label: 'Advance & arrears' },
+                  { value: 'advance', label: 'Advance' },
+                  { value: 'arrears', label: 'Arrears' },
+                  { value: 'mixed', label: 'Arrears + advance' },
+                  { value: 'regular', label: 'Regular (one month)' },
+                ]}
+              />
+            </div>
             <div className="w-full sm:w-44">
               <Input
                 label="From date"
@@ -437,6 +461,7 @@ export default function VarisangyaList() {
                 onClick={() => {
                   setDateFrom('');
                   setDateTo('');
+                  setCoverage('');
                   setCurrentPage(1);
                 }}
               >
@@ -464,7 +489,7 @@ export default function VarisangyaList() {
               emptyVariant={isFiltered ? 'no-results' : 'empty'}
               emptyAction={
                 isFiltered
-                  ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); setDateFrom(''); setDateTo(''); setCurrentPage(1); } }
+                  ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); setDateFrom(''); setDateTo(''); setCoverage(''); setCurrentPage(1); } }
                   : { label: 'New payment', onClick: () => navigate('/collectibles/varisangya/create') }
               }
               onRowClick={(row) => openEdit(row)}
@@ -539,6 +564,21 @@ export default function VarisangyaList() {
               onChange={(e) => setEditForm((f) => ({ ...f, remarks: e.target.value }))}
               placeholder="Optional"
             />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="For months: from"
+                type="month"
+                value={editForm.periodFrom}
+                onChange={(e) => setEditForm((f) => ({ ...f, periodFrom: e.target.value, periodTo: f.periodTo || e.target.value }))}
+              />
+              <Input
+                label="to"
+                type="month"
+                value={editForm.periodTo}
+                onChange={(e) => setEditForm((f) => ({ ...f, periodTo: e.target.value, periodFrom: f.periodFrom || e.target.value }))}
+                helperText="Later months = advance, earlier = arrears."
+              />
+            </div>
           </div>
         )}
       </Modal>

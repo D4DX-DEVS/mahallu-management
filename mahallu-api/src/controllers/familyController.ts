@@ -10,15 +10,10 @@ import { regexLiteral } from '../utils/queryGuard';
 import { verifyTenantOwnership, checkTenantOwnership } from '../utils/tenantCheck';
 import { refBelongsToTenant, stripImmutable } from '../utils/sanitizeUpdate';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
-import { createWithSequence, maxNumericSuffix, reserveBlock } from '../utils/idCounter';
+import { createWithNumber, reserveNumbers } from '../services/numberingService';
 import Cluster from '../models/Cluster';
-
-const FAMILY_ID = /^FID(\d+)$/;
-
-/** Counter key for family ids: one sequence per Mahallu. */
-const familyKey = (tenantId: string) => `family:${tenantId}`;
-/** First use of a Mahallu's counter starts after the highest FID already in that Mahallu. */
-const familySeed = (tenantId: string) => () => maxNumericSuffix(Family, { tenantId }, 'mahallId', FAMILY_ID);
+import { RowError, cellText, loadChoiceCheck } from '../utils/importRows';
+import { ensureVarisangyaGrades } from '../services/varisangyaGrades';
 
 /** The Mahallu a new family is written into: the caller's own; only a super admin may name one in the body. */
 const writeTenantOf = (req: AuthRequest): string | undefined => {
@@ -26,6 +21,9 @@ const writeTenantOf = (req: AuthRequest): string | undefined => {
   const text = typeof raw === 'string' ? raw : raw ? String(raw) : '';
   return isValidId(text) ? text : undefined;
 };
+
+/** Only these decide whether a family is approved; a survey or institute user registers and edits families. */
+const canApproveFamilies = (req: AuthRequest): boolean => req.isSuperAdmin === true || req.user?.role === 'mahall';
 
 export const getAllFamilies = async (req: AuthRequest, res: Response) => {
   try {
@@ -39,7 +37,8 @@ export const getAllFamilies = async (req: AuthRequest, res: Response) => {
     if (!scopeFilter) return;
     Object.assign(query, scopeFilter);
 
-    if (status) query.status = status;
+    // One status, or several separated by commas (the approval page asks for pending,unapproved).
+    if (status) query.status = { $in: String(status).split(',') };
     if (area) query.area = area;
     if (search) {
       query.$or = [
@@ -52,6 +51,8 @@ export const getAllFamilies = async (req: AuthRequest, res: Response) => {
     const sort: any = {};
     if (sortBy === 'mahallId') sort.mahallId = 1;
     else sort.createdAt = -1;
+    // Imported families share one createdAt: without a tie-break, pages repeat some and skip others.
+    sort._id = -1;
 
     const [families, total] = await Promise.all([
       Family.find(query)
@@ -110,18 +111,19 @@ export const createFamily = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ success: false, message: "We couldn't find that cluster in this Mahallu." });
     }
 
-    // Auto-generate mahallId (Family ID) in format FID{number} from the atomic per-Mahallu counter,
-    // so concurrent creates (and deletes) can never be handed the same number. If the database
-    // still reports the id as taken (unique index on tenantId + mahallId), the next number is used.
-    const family = await createWithSequence(
-      familyKey(tenantId),
-      { seed: familySeed(tenantId), field: 'mahallId' },
-      async (n) => {
-        const doc = new Family({ ...stripImmutable(req.body), tenantId, mahallId: `FID${n}` });
-        await doc.save();
-        return doc;
-      }
-    );
+    // Auto-generate mahallId (Family ID) in the Mahallu's family id format (FID{number} by default) from
+    // the atomic per-Mahallu counter, so concurrent creates (and deletes) can never be handed the same
+    // number. If the database still reports the id as taken (unique index on tenantId + mahallId), the
+    // next number is used.
+    // A family the Mahallu admin enters needs no second approval (the Excel import works the same way).
+    // One registered by a survey or institute user waits for the admin, whatever the request says.
+    const status = canApproveFamilies(req) ? req.body.status || 'approved' : 'pending';
+
+    const family = await createWithNumber('family_id', tenantId, async (mahallId) => {
+      const doc = new Family({ ...stripImmutable(req.body), status, tenantId, mahallId });
+      await doc.save();
+      return doc;
+    });
     res.status(201).json({ success: true, data: family });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t save the family. Please try again.');
@@ -146,6 +148,14 @@ export const updateFamily = async (req: AuthRequest, res: Response) => {
     const { tenantId: _ignoredTenantId, ...updateData } = req.body;
     if (req.isSuperAdmin && req.body.tenantId) {
       updateData.tenantId = req.body.tenantId;
+    }
+
+    // An edit that sends the current status back is fine; changing it is the admin's decision.
+    if (updateData.status !== undefined && !canApproveFamilies(req)) {
+      if (updateData.status !== (existingFamily.status || 'pending')) {
+        return res.status(403).json({ success: false, message: 'Only the Mahallu admin can approve a family or change its status.' });
+      }
+      delete updateData.status;
     }
 
     // A cluster link must stay inside the family's own Mahallu.
@@ -212,7 +222,19 @@ export const getFamilyStats = async (req: AuthRequest, res: Response) => {
   }
 };
 
-/** Bulk import families (CSV parsed client-side into a JSON array). Max 500 rows. */
+const FAMILY_IMPORT_CHOICES = {
+  economicStatus: { category: 'economic_status', label: 'economic status' },
+  housingType: { category: 'housing_type', label: 'housing type' },
+};
+const WELFARE_STATUSES = ['none', 'receiving', 'applied', 'needs_review'];
+
+/**
+ * Bulk import families (the Excel/CSV file is parsed client-side into a JSON array). Max 500 rows; nothing is
+ * saved when any row is refused. With `dryRun: true` the rows are only checked.
+ *
+ * A varisangya grade the Mahallu has not set up yet is added to its settings. A file too long for one request
+ * sends the grades of all its rows as `varisangyaGrades` with each part, so that they are added in one serial order.
+ */
 export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
   try {
     const { families } = req.body;
@@ -223,7 +245,7 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'You can import up to 500 families at a time. Please split the file.' });
     }
 
-    const errors: { row: number; message: string }[] = [];
+    const errors: RowError[] = [];
     const docs: any[] = [];
 
     const tenantId = writeTenantOf(req);
@@ -231,9 +253,21 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Please select a Mahallu before continuing.' });
     }
 
+    const invalidChoice = await loadChoiceCheck(families, FAMILY_IMPORT_CHOICES);
+
     families.forEach((f: any, i: number) => {
       if (!f.houseName || typeof f.houseName !== 'string' || !f.houseName.trim()) {
         errors.push({ row: i + 1, message: 'Please enter the house name.' });
+        return;
+      }
+      const badChoice = invalidChoice(f);
+      if (badChoice) {
+        errors.push({ row: i + 1, message: `Please choose a valid ${badChoice}.` });
+        return;
+      }
+      const welfareStatus = cellText(f.welfareStatus);
+      if (welfareStatus && !WELFARE_STATUSES.includes(welfareStatus)) {
+        errors.push({ row: i + 1, message: 'Please choose a valid welfare status.' });
         return;
       }
 
@@ -247,7 +281,13 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
         areaMl: f.areaMl || f.area_ml || undefined,
         place: f.place || undefined,
         placeMl: f.placeMl || f.place_ml || undefined,
-        varisangyaGrade: f.varisangyaGrade || f.varisangyaGrade_grade || undefined,
+        varisangyaGrade: cellText(f.varisangyaGrade || f.varisangyaGrade_grade),
+        houseNo: cellText(f.houseNo),
+        wardNumber: cellText(f.wardNumber),
+        economicStatus: cellText(f.economicStatus),
+        welfareStatus,
+        housingType: cellText(f.housingType),
+        specialRequirements: cellText(f.specialRequirements),
         tenantId,
         status: 'approved',
       });
@@ -257,16 +297,18 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Some details are missing or incorrect. Please check the form and try again.', errors });
     }
 
+    if (req.body.dryRun === true) return res.json({ success: true, data: { imported: 0 } });
+
+    const usedGrades: string[] = docs.map((doc) => doc.varisangyaGrade).filter(Boolean);
+    if (usedGrades.length > 0) {
+      const gradeName = await ensureVarisangyaGrades(tenantId, [...(req.body.varisangyaGrades ?? []), ...usedGrades]);
+      docs.forEach((doc) => { if (doc.varisangyaGrade) doc.varisangyaGrade = gradeName(doc.varisangyaGrade); });
+    }
+
     // Reserve one block of consecutive ids from the atomic counter (after validation, so a rejected
     // file burns no numbers). A block that overlaps an id already in use is discarded for a new one.
-    const first = await reserveBlock(familyKey(tenantId), docs.length, {
-      seed: familySeed(tenantId),
-      taken: async (start, count) => {
-        const ids = Array.from({ length: count }, (_, i) => `FID${start + i}`);
-        return !!(await Family.exists({ tenantId, mahallId: { $in: ids } }));
-      },
-    });
-    docs.forEach((doc, i) => { doc.mahallId = `FID${first + i}`; });
+    const ids = await reserveNumbers('family_id', tenantId, docs.length);
+    docs.forEach((doc, i) => { doc.mahallId = ids[i]; });
 
     const created = await Family.insertMany(docs);
     res.status(201).json({ success: true, data: { imported: created.length } });

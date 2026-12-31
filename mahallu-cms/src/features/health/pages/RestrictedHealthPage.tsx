@@ -7,6 +7,7 @@ import {
   IHealthResource,
 } from '@/services/healthService';
 import Pagination from '@/components/ui/Pagination';
+import PhoneInput from '@/components/ui/PhoneInput';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -20,7 +21,7 @@ import { loadErrorMessage } from '@/utils/errors';
 import { toast } from '@/store/toastStore';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { PHONE_PATTERN, sanitizeDigits } from '@/utils/validation';
+import { normalizePhone, phoneMessage } from '@/utils/phoneNumber';
 
 interface RestrictedHealthPageProps {
   title: string;
@@ -91,7 +92,7 @@ export default function RestrictedHealthPage({ title, type, subtitle }: Restrict
     const errs: typeof formErrors = {};
     if (!form.name.trim()) errs.name = 'Name is required';
     if (!form.contactNo.trim()) errs.contactNo = 'Contact number is required';
-    else if (!PHONE_PATTERN.test(form.contactNo.trim())) errs.contactNo = 'Please enter a 10-digit phone number.';
+    else if (!normalizePhone(form.contactNo)) errs.contactNo = phoneMessage(form.contactNo);
     setFormErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -227,20 +228,13 @@ export default function RestrictedHealthPage({ title, type, subtitle }: Restrict
             />
             {formErrors.name && <p className="mt-1 text-label text-red-600">{formErrors.name}</p>}
           </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Contact Number *</label>
-            <input
-              aria-label="Contact Number"
-              value={form.contactNo}
-              onChange={(e) => setForm({ ...form, contactNo: sanitizeDigits(e.target.value, 10) })}
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              className="w-full px-3 py-2 border border-gray-300 rounded"
-              placeholder="Phone number"
-            />
-            {formErrors.contactNo && <p className="mt-1 text-label text-red-600">{formErrors.contactNo}</p>}
-          </div>
+          <PhoneInput
+            label="Contact Number"
+            required
+            value={form.contactNo}
+            onChange={(contactNo) => setForm({ ...form, contactNo })}
+            error={formErrors.contactNo}
+          />
           <div>
             <label className="block text-sm font-medium mb-1">Availability / Frequency</label>
             <input

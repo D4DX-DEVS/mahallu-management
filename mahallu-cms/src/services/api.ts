@@ -7,7 +7,7 @@ import { setAuthNotice } from '@/utils/authNotice';
 const API_MAX_LIST_LIMIT = 100;
 
 // Throws in a production bundle that has no (or a local) API URL, instead of silently calling localhost.
-const API_BASE_URL = resolveApiBaseUrl({
+export const API_BASE_URL = resolveApiBaseUrl({
   VITE_API_URL: import.meta.env.VITE_API_URL,
   VITE_ALLOW_LOCAL_API: import.meta.env.VITE_ALLOW_LOCAL_API,
   PROD: import.meta.env.PROD,

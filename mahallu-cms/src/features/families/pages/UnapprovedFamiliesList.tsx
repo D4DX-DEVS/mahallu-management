@@ -21,6 +21,9 @@ import PageHeader from '@/components/layout/PageHeader';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { logError } from '@/utils/safeLog';
 
+/** Everything not yet approved: new registrations are 'pending', ones an admin set back are 'unapproved'. */
+const AWAITING_APPROVAL = 'pending,unapproved';
+
 export default function UnapprovedFamiliesList() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,7 +52,7 @@ export default function UnapprovedFamiliesList() {
     try {
       setLoading(true);
       setError(null);
-      const params: any = { status: 'unapproved', page: currentPage, limit: itemsPerPage };
+      const params: any = { status: AWAITING_APPROVAL, page: currentPage, limit: itemsPerPage };
       if (debouncedSearch) {
         params.search = debouncedSearch;
       }
@@ -68,7 +71,7 @@ export default function UnapprovedFamiliesList() {
     try {
       setIsExporting(true);
       const dataToExport = await familyService.getAllForExport({
-        status: 'unapproved',
+        status: AWAITING_APPROVAL,
         search: debouncedSearch || undefined,
       });
       if (dataToExport.length === 0) {
