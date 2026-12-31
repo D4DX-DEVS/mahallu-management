@@ -70,7 +70,7 @@ Sends a 6-digit OTP to the member's registered phone (via WhatsApp/SMS).
 
 | Field   | Type   | Required | Validation                           |
 |---------|--------|----------|--------------------------------------|
-| `phone` | string | Yes      | `^(\+?91)?[0-9]{10}$` — accepts 10-digit number with optional `+91` or `91` prefix |
+| `phone` | string | Yes      | 10-digit Indian number with optional `+91` or `91` prefix, or `+`, country code and number for any other country (`+971501234567`) |
 
 #### Success Response `200`
 

@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { normalizePhone, phoneMessage } from '../shared/phoneNumber';
 
 /** True when the sign-in names an account by username rather than by phone number. */
 const signsInByUsername = (req: any): boolean => req.body?.username !== undefined && req.body?.username !== null && req.body?.username !== '';
@@ -18,8 +19,8 @@ export const loginValidation = [
     .trim()
     .notEmpty()
     .withMessage('Please enter your phone number.')
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom((value) => normalizePhone(value) !== undefined)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('password')
     .isString()
     .withMessage('Please enter the password.')
@@ -39,8 +40,8 @@ export const sendOTPValidation = [
     .trim()
     .notEmpty()
     .withMessage('Please enter your phone number.')
-    .matches(/^(\+?91)?[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit mobile number.'),
+    .custom((value) => normalizePhone(value) !== undefined)
+    .withMessage((value: unknown) => phoneMessage(value, 'mobile number')),
 ];
 
 export const verifyOTPValidation = [
@@ -48,8 +49,8 @@ export const verifyOTPValidation = [
     .trim()
     .notEmpty()
     .withMessage('Please enter your phone number.')
-    .matches(/^(\+?91)?[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit mobile number.'),
+    .custom((value) => normalizePhone(value) !== undefined)
+    .withMessage((value: unknown) => phoneMessage(value, 'mobile number')),
   body('otp')
     .trim()
     .notEmpty()

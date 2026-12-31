@@ -8,6 +8,7 @@ import TableCard from '@/components/ui/TableCard';
 import FilterPanel from '@/components/ui/FilterPanel';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import RichTextEditor from '@/components/ui/RichTextEditor';
 import StatCard from '@/components/ui/StatCard';
@@ -27,7 +28,6 @@ import { ROUTES } from '@/constants/routes';
 import { exportToCSV, exportToJSON, exportToPDF } from '@/utils/exportUtils';
 import { downloadNocPdf } from '@/utils/nocPdf';
 import { DEFAULT_NOC_DESCRIPTION, createNocSchema, CreateNocFormData } from '../nocFormConfig';
-import { sanitizeDigits } from '@/utils/validation';
 import { useMemberAutofill } from '@/hooks/useMemberAutofill';
 import { applicantFill } from '@/utils/memberAutofill';
 import { buildNocColumns } from '../nocColumns';
@@ -65,6 +65,7 @@ export default function NOCList() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -316,16 +317,7 @@ export default function NOCList() {
                   className="font-malayalam"
                 />
               </div>
-              <Input
-                label="Applicant Phone"
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                {...register('applicantPhone')}
-                onChange={(e) => setValue('applicantPhone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                placeholder="Phone Number"
-                error={createErrors.applicantPhone?.message}
-              />
+              <PhoneField control={control} name="applicantPhone" label="Applicant Phone" />
               <Input
                 label="Purpose Title"
                 {...register('purposeTitle')}

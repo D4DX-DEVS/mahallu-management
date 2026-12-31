@@ -161,7 +161,7 @@ export default function FamilyDetail() {
       },
     },
     { key: 'bloodGroup', label: 'Blood Group', width: '9.75rem', render: (bg) => bg || '-' },
-    { key: 'phone', label: 'Phone', width: '6.75rem', render: (phone) => phone || '-' },
+    { key: 'phone', label: 'Phone', width: '9.5rem', render: (phone) => phone || '-' },
     {
       key: 'actions',
       label: 'Actions',

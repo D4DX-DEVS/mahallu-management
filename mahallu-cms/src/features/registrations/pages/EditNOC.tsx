@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import RichTextEditor from '@/components/ui/RichTextEditor';
 import { PageSkeleton } from '@/components/ui/Skeleton';
@@ -14,7 +15,7 @@ import { ROUTES } from '@/constants/routes';
 import { registrationService } from '@/services/registrationService';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const nocSchema = z.object({
   applicantName: z.string().max(200, 'Please keep the applicant name to 200 characters or less.').min(1, 'Applicant name is required'),
@@ -36,6 +37,7 @@ export default function EditNOC() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     watch,
@@ -117,16 +119,7 @@ export default function EditNOC() {
               required
               placeholder="Applicant Name"
             />
-            <Input
-              label="Applicant Phone"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              {...register('applicantPhone')}
-              onChange={(e) => setValue('applicantPhone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-              placeholder="Phone Number"
-              error={errors.applicantPhone?.message}
-            />
+            <PhoneField control={control} name="applicantPhone" label="Applicant Phone" />
             <Select
               label="NOC Type"
               options={[

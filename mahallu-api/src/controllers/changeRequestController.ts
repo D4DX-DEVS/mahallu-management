@@ -3,7 +3,6 @@ import ChangeRequest from '../models/ChangeRequest';
 import Member from '../models/Member';
 import Family from '../models/Family';
 import { verifyAndConsumeOtp } from '../services/otpService';
-import { normalizeIndianPhone } from '../services/dxingService';
 import { syncHeadLogin } from '../services/familyHeadLogin';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { getPaginationParams, createPaginationResponse } from '../utils/pagination';
@@ -12,6 +11,8 @@ import Notification from '../models/Notification';
 import User from '../models/User';
 import { sendPushToUsers } from '../services/oneSignalService';
 import { sendFailure } from '../utils/userMessages';
+import { deliveryPhone } from '../utils/phone';
+import { normalizePhone, phoneMessage } from '../shared/phoneNumber';
 
 // Only these fields may be changed through self-service.
 // Eligibility / financial / workflow fields stay admin-only.
@@ -115,10 +116,15 @@ export const createChangeRequest = async (req: AuthRequest, res: Response) => {
           code: 'PHONE_OTP_REQUIRED',
         });
       }
-      const { normalized } = normalizeIndianPhone(String(phoneChange.newValue));
+      const newPhone = normalizePhone(phoneChange.newValue);
+      if (!newPhone) {
+        return res.status(400).json({ success: false, message: phoneMessage(phoneChange.newValue) });
+      }
+      // Approval copies the value onto the member, and a head signs in with it.
+      phoneChange.newValue = newPhone;
       // Same atomic, attempt-limited check as sign-in: this endpoint used to accept unlimited guesses
       // at the 6-digit code for as long as it was valid.
-      const otpCheck = await verifyAndConsumeOtp(normalized, String(phoneOtp));
+      const otpCheck = await verifyAndConsumeOtp(deliveryPhone(newPhone)!, String(phoneOtp));
       if (otpCheck === 'locked') {
         return res.status(429).json({ success: false, message: 'Too many incorrect attempts. Please request a new OTP for the new phone number.' });
       }

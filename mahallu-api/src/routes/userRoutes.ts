@@ -270,7 +270,7 @@ router.get('/:id', getUserValidation, validationHandler, getUserById);
  *               success: false
  *               message: 'Some details are missing or incorrect. Please check the form and try again.'
  *               errors:
- *                 - msg: 'Phone number must be exactly 10 digits'
+ *                 - msg: 'Please enter a 10-digit phone number.'
  *                   param: 'phone'
  *                   location: 'body'
  *       401:

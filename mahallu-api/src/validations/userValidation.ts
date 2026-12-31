@@ -1,4 +1,5 @@
 import { body, param, query } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { EMAIL_KEEP_AS_TYPED } from './common';
 import { isStrongPassword, isValidUsername, PASSWORD_MESSAGE, USERNAME_MESSAGE } from '../utils/credentials';
 
@@ -42,8 +43,8 @@ export const createUserValidation = [
     .trim()
     .notEmpty()
     .withMessage('Please enter your phone number.')
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
     .optional({ values: 'falsy' })
     .trim()
@@ -91,8 +92,8 @@ export const updateUserValidation = [
   body('phone')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
     // An empty value clears the email; only a filled one is checked.
     .optional({ values: 'falsy' })

@@ -6,13 +6,13 @@ import OTP from '../models/OTP';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { AuthRequest } from '../middleware/authMiddleware';
-import { normalizeIndianPhone, sendWhatsAppMessage } from '../services/dxingService';
+import { sendWhatsAppMessage } from '../services/dxingService';
 import Tenant from '../models/Tenant';
 import Institute from '../models/Institute';
 
 import { sendFailure } from '../utils/userMessages';
 import crypto from 'crypto';
-import { getPhoneVariants, maskPhone, samePhone } from '../utils/phone';
+import { deliveryPhone, getPhoneVariants, maskPhone, samePhone } from '../utils/phone';
 import { isLocalOtpEnabled } from '../utils/env';
 import { signSessionToken, toPublicUser } from '../utils/sessionToken';
 import { verifyAndConsumeOtp } from '../services/otpService';
@@ -59,14 +59,9 @@ export const sendOTP = async (req: Request, res: Response) => {
       });
     }
 
-    let normalizedPhone: string;
-    let localPhone: string;
-    try {
-      const normalized = normalizeIndianPhone(phone);
-      normalizedPhone = normalized.normalized;
-      localPhone = normalized.local;
-    } catch (err: any) {
-      return sendFailure(res, err, 'Please enter a valid 10-digit mobile number.', 400);
+    const normalizedPhone = deliveryPhone(phone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid mobile number.' });
     }
 
     console.info(`[OTP] send-otp requested for ${maskPhone(normalizedPhone)}`);
@@ -149,9 +144,7 @@ export const sendOTP = async (req: Request, res: Response) => {
     }
     // ────────────────────────────────────────────────────────────────────────────
 
-    const phoneVariants = Array.from(
-      new Set([...getPhoneVariants(phone), localPhone, normalizedPhone, `+${normalizedPhone}`])
-    );
+    const phoneVariants = getPhoneVariants(phone);
 
     // Check if any user account exists with this phone
     const accounts = await User.find({ phone: { $in: phoneVariants } });
@@ -323,14 +316,9 @@ export const verifyOTP = async (req: Request, res: Response) => {
       });
     }
 
-    let normalizedPhone: string;
-    let localPhone: string;
-    try {
-      const normalized = normalizeIndianPhone(phone);
-      normalizedPhone = normalized.normalized;
-      localPhone = normalized.local;
-    } catch (err: any) {
-      return sendFailure(res, err, 'Please enter a valid 10-digit mobile number.', 400);
+    const normalizedPhone = deliveryPhone(phone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid mobile number.' });
     }
 
     // Count the attempt and compare the code in one atomic step (see services/otpService.ts):
@@ -351,9 +339,7 @@ export const verifyOTP = async (req: Request, res: Response) => {
       });
     }
 
-    const phoneVariants = Array.from(
-      new Set([...getPhoneVariants(phone), localPhone, normalizedPhone, `+${normalizedPhone}`])
-    );
+    const phoneVariants = getPhoneVariants(phone);
 
     // Find all users with this phone (multiple roles possible in same mahallu)
     const accounts = await User.find({ phone: { $in: phoneVariants } });

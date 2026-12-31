@@ -14,6 +14,7 @@ import { regexLiteral } from '../utils/queryGuard';
 import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
 import { createWithSequence, maxNumericSuffix, reserveBlock } from '../utils/idCounter';
 import { RowError, cellText, cellYesNo, loadChoiceCheck } from '../utils/importRows';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 
 const BLOOD_GROUPS = ['A +ve', 'A -ve', 'B +ve', 'B -ve', 'AB +ve', 'AB -ve', 'O +ve', 'O -ve'];
 
@@ -617,7 +618,7 @@ export const bulkImportMembers = async (req: AuthRequest, res: Response) => {
       const dateOfBirth = importedDateOfBirth(m.dateOfBirth);
       if (!dateOfBirth) return refuse('Please enter a valid date of birth (not in the future).');
       const phone = String(m.phone ?? '').trim();
-      if (!/^[0-9]{10}$/.test(phone)) return refuse('Please enter a 10-digit phone number.');
+      if (!isStoredPhone(phone)) return refuse(phoneMessage(phone));
 
       const badChoice = invalidChoice(m);
       if (badChoice) return refuse(`Please choose a valid ${badChoice}.`);

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { employmentService } from '@/services/employmentService';
 import Button from '@/components/ui/Button';
+import PhoneInput from '@/components/ui/PhoneInput';
 import Card from '@/components/ui/Card';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { useFormValidation } from '@/hooks/useFormValidation';
-import { FieldRule, LIMITS, firstError, sanitizeDigits, validateForm } from '@/utils/validation';
+import { FieldRule, LIMITS, firstError, validateForm } from '@/utils/validation';
 import Select from '@/components/ui/Select';
 
 /**
@@ -134,20 +135,12 @@ export default function EmployerCreate() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-900 mb-2">Contact Number</label>
-              <input
-                aria-label="Contact Number"
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                name="contactNo"
-                value={formData.contactNo}
-                onChange={(e) => setFormData((prev) => ({ ...prev, contactNo: sanitizeDigits(e.target.value, 10) }))}
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Phone number"
-              />
-            </div>
+            <PhoneInput
+              label="Contact Number"
+              name="contactNo"
+              value={formData.contactNo}
+              onChange={(contactNo) => setFormData((prev) => ({ ...prev, contactNo }))}
+            />
 
             <div>
               <label className="block text-sm font-medium text-gray-900 mb-2">Location</label>

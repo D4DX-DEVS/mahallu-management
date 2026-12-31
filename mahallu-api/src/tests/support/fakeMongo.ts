@@ -9,7 +9,7 @@ import mongoose from 'mongoose';
  *    operations against MongoDB, so `Promise.all` of N requests is a genuine race;
  *  - filters: equality (ObjectId/string/Date aware, array fields match any element, dotted paths), null = missing, $in $nin $ne $eq $gt $gte $lt $lte
  *    $exists $regex $type, $or;
- *  - updates (incl. updateMany): $set $inc $unset (dotted paths too) $setOnInsert (a plain object is treated as $set), upsert, new, includeResultMetadata;
+ *  - updates (incl. updateMany): $set $inc $unset $push (dotted paths too) $setOnInsert (a plain object is treated as $set), upsert, new, includeResultMetadata;
  *  - unique indexes are READ FROM THE REAL SCHEMA (including partialFilterExpression), so a duplicate
  *    raises an E11000-shaped error just as MongoDB would, and a schema change shows up in the tests;
  *  - aggregate supports $match and a $group with $sum / $max / $cond / $eq / $in / $toInt (what the controllers use);
@@ -31,6 +31,7 @@ const setPath = (doc: Record<string, any>, path: string, value: any) => {
   }
   node[parts[parts.length - 1]] = value;
 };
+const getPath = (doc: Record<string, any>, path: string) => path.split('.').reduce((node: any, part) => node?.[part], doc);
 const unsetPath = (doc: Record<string, any>, path: string) => {
   const parts = path.split('.');
   let node = doc;
@@ -82,7 +83,7 @@ export const matches = (doc: Doc, filter: Doc | undefined): boolean => {
     if (key === '$or') return (cond as Doc[]).some((f) => matches(doc, f));
     if (key === '$and') return (cond as Doc[]).every((f) => matches(doc, f));
     // a dotted path ('personalVarisangya.enabled') reads the nested field, as MongoDB does
-    const value = key.includes('.') ? key.split('.').reduce((node: any, part) => (node == null ? undefined : node[part]), doc) : doc[key];
+    const value = key.includes('.') ? key.split('.').reduce((node: any, part) => (node == null ? undefined : Array.isArray(node) ? node.map((n) => n?.[part]) : node[part]), doc) : doc[key];
     if (cond === null || cond === undefined) return value === null || value === undefined;
     if (cond instanceof RegExp) return typeof value === 'string' && cond.test(value);
     if (isOperatorObject(cond)) {
@@ -91,7 +92,7 @@ export const matches = (doc: Doc, filter: Doc | undefined): boolean => {
           // an array field matches when any element does, as in MongoDB
           case '$in': return (arg as any[]).some((x) => (x === null ? value == null : Array.isArray(value) ? value.some((v) => eq(v, x)) : eq(value, x)));
           case '$nin': return !(arg as any[]).some((x) => (x === null ? value == null : eq(value, x)));
-          case '$ne': return arg === null ? value != null : !eq(value, arg);
+          case '$ne': return arg === null ? value != null : Array.isArray(value) ? !value.some((v) => eq(v, arg)) : !eq(value, arg);
           case '$eq': return eq(value, arg);
           case '$gt': return value != null && norm(value) > norm(arg);
           case '$gte': return value != null && norm(value) >= norm(arg);
@@ -251,6 +252,7 @@ export class FakeStore {
       if (op === '$set') for (const [k, v] of Object.entries(spec as Doc)) { if (v === undefined) unsetPath(doc, k); else setPath(doc, k, v); }
       else if (op === '$inc') for (const [k, v] of Object.entries(spec as Doc)) doc[k] = (doc[k] || 0) + (v as number);
       else if (op === '$unset') for (const k of Object.keys(spec as Doc)) unsetPath(doc, k);
+      else if (op === '$push') for (const [k, v] of Object.entries(spec as Doc)) setPath(doc, k, [...(getPath(doc, k) || []), v]);
       else if (op === '$setOnInsert') { if (inserting) for (const [k, v] of Object.entries(spec as Doc)) if (v !== undefined) doc[k] = v; }
       else throw new Error(`fakeMongo: unsupported update operator ${op}`);
     }

@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { EMAIL_KEEP_AS_TYPED, accountNumberField, amountField, ifscField } from './common';
 
 /** Bank details: digits-only account number, a real IFSC code. Shared by create and update. */
@@ -33,8 +34,8 @@ export const createEmployeeValidation = [
   body('phone')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
     .optional()
     .trim()
@@ -75,8 +76,8 @@ export const updateEmployeeValidation = [
     // An empty value clears the field; only a filled one is checked.
     .optional({ values: 'falsy' })
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
     .optional({ values: 'falsy' })
     .trim()

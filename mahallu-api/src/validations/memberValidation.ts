@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { validCategoryValue } from './categoryValueValidation';
 import { isFutureDate } from '../utils/age';
 
@@ -55,8 +56,8 @@ export const createMemberValidation = [
     .notEmpty()
     .withMessage('Please enter the phone number.')
     .bail()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('education').optional().trim().isLength({ max: 150 }).withMessage('Please keep the education to 150 characters or less.'),
   body('externalInstitution').optional().trim().isLength({ max: 150 }).withMessage('Please keep the institution name to 150 characters or less.'),
   validCategoryValue('marital_status', 'maritalStatus'),

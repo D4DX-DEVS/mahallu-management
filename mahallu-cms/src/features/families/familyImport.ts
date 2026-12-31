@@ -1,9 +1,27 @@
 import type { Tenant } from '../../types/tenant.ts';
 import { choiceColumn, textColumn } from '../../utils/csvImport.ts';
 import type { ColumnSpec } from '../../utils/csvImport.ts';
-import { normalizePhoneCell } from '../members/memberRequired.ts';
+import { PHONE_CELL_HINT, normalizePhoneCell } from '../members/memberRequired.ts';
 
 const same = (values: string[]) => values.map((value) => ({ value, label: value }));
+
+const oneSpaced = (name: string) => name.trim().replace(/\s+/g, ' ');
+const gradeKey = (name: string) => oneSpaced(name).toLowerCase();
+
+/** The varisangya grades a file uses, each once however it is spaced or cased. */
+export const gradesInFile = (rows: Record<string, string>[]): string[] => {
+  const byKey = new Map<string, string>();
+  for (const { varisangyaGrade: name } of rows) if (name && !byKey.has(gradeKey(name))) byKey.set(gradeKey(name), oneSpaced(name));
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+};
+
+/** What to tell the admin before saving a file with grades the Mahallu has not set up. The API adds them. */
+export const newGradesNotice = (rows: Record<string, string>[], columns: ColumnSpec[]): string | undefined => {
+  const known = new Set((columns.find((c) => c.key === 'varisangyaGrade')?.choices ?? []).map(gradeKey));
+  const added = gradesInFile(rows).filter((name) => !known.has(gradeKey(name)));
+  if (added.length === 0) return undefined;
+  return `New varisangya grades: ${added.join(', ')}. They will be added to the Mahallu settings with the default varisangya amount. Check their amounts in Settings afterwards.`;
+};
 
 /** The Excel import's columns: the fields of the New family form, in its order, with this Mahallu's own lists. */
 export const familyImportColumns = (settings: Pick<Tenant['settings'], 'varisangyaGrades' | 'areaOptions'>): ColumnSpec[] => {
@@ -14,9 +32,8 @@ export const familyImportColumns = (settings: Pick<Tenant['settings'], 'varisang
     { key: 'houseName', ...textColumn('House Name', 200), required: true, example: 'Al-Hamd House' },
     { key: 'houseNameMl', ...textColumn('House Name (Malayalam)', 200), example: 'അൽ-ഹംദ് ഹൗസ്' },
     { key: 'houseNo', ...textColumn('House No.', 200), example: '12/345' },
-    // A Mahallu that has not set up a list yet can still type the value.
-    { key: 'varisangyaGrade', ...choiceColumn('Varisangya Grade', grades, grades.length ? 0 : 200), hint: 'The grades set up for this Mahallu.' },
-    { key: 'contactNo', label: 'Contact No.', normalize: normalizePhoneCell, hint: '10-digit mobile number.', example: '9876543210' },
+    { key: 'varisangyaGrade', ...choiceColumn('Varisangya Grade', grades, 200), hint: 'A grade not set up yet is added to the Mahallu settings.' },
+    { key: 'contactNo', label: 'Contact No.', normalize: normalizePhoneCell, hint: PHONE_CELL_HINT, example: '9876543210' },
     {
       key: 'wardNumber',
       label: 'Ward Number',
@@ -24,6 +41,7 @@ export const familyImportColumns = (settings: Pick<Tenant['settings'], 'varisang
       hint: 'Digits only.',
       example: '12',
     },
+    // A Mahallu that has not set up a list yet can still type the value.
     { key: 'area', ...choiceColumn('Area', areas, areas.length ? 0 : 200), hint: 'The areas set up for this Mahallu.' },
     { key: 'areaMl', ...textColumn('Area (Malayalam)', 200) },
     { key: 'place', ...textColumn('Address', 300), example: 'Near Juma Masjid, Calicut' },

@@ -9,6 +9,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
 
 import { sendFailure } from '../utils/userMessages';
 import { getPhoneVariants, samePhone } from '../utils/phone';
+import { normalizePhone } from '../shared/phoneNumber';
 import { bearerToken, hashToken, tokenExpiry, MAX_REVOKED_TOKENS } from '../utils/revokedTokens';
 import { signSessionToken, signImpersonationToken, toPublicUser } from '../utils/sessionToken';
 import { isTenantActive, TENANT_SUSPENDED_MESSAGE } from '../services/tenantStatusService';
@@ -22,12 +23,12 @@ export const login = async (req: Request, res: Response) => {
   try {
     const { password } = req.body;
     // A staff account may sign in by username instead of phone number. A family head's sign-in name
-    // IS their phone number, so ten digits typed as a username are a phone number (a real username
-    // always has a letter, see USERNAME_PATTERN).
+    // IS their phone number, so a phone number typed as a username is one (a real username always
+    // has a letter, see USERNAME_PATTERN).
     const typedName = normalizeUsername(req.body.username);
-    const nameIsPhone = /^[0-9]{10}$/.test(typedName);
-    const username = nameIsPhone ? '' : typedName;
-    const phone = nameIsPhone ? typedName : req.body.phone;
+    const typedPhone = normalizePhone(typedName);
+    const username = typedPhone ? '' : typedName;
+    const phone = typedPhone ?? req.body.phone;
 
     if ((!phone && !username) || !password) {
       return res.status(400).json({

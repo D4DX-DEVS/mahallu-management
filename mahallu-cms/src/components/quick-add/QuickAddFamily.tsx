@@ -6,11 +6,12 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { familyService } from '@/services/familyService';
 import { tenantService } from '@/services/tenantService';
 import { errorMessage } from '@/utils/errors';
-import { sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
 
 const familySchema = z.object({
   varisangyaGrade: z.string().optional(),
@@ -18,10 +19,7 @@ const familySchema = z.object({
   houseNameMl: z.string().optional(),
   familyHead: z.string().optional(),
   familyHeadMl: z.string().optional(),
-  contactNo: z
-    .string()
-    .optional()
-    .refine((val) => !val || /^\d{10}$/.test(val), { message: 'Contact number must be exactly 10 digits' }),
+  contactNo: optionalPhoneSchema,
   wardNumber: z
     .string()
     .optional()
@@ -49,6 +47,7 @@ export default function QuickAddFamily({ open, onClose, onCreated, tenantId }: P
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
@@ -127,16 +126,7 @@ export default function QuickAddFamily({ open, onClose, onCreated, tenantId }: P
               className="font-malayalam"
             />
           </div>
-          <Input
-            label="Contact No."
-            type="tel"
-            inputMode="numeric"
-            {...register('contactNo')}
-            onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-            error={errors.contactNo?.message}
-            placeholder="Contact No. (10 digits)"
-            maxLength={10}
-          />
+          <PhoneField control={control} name="contactNo" label="Contact No." />
           <Input
             label="Ward Number"
             inputMode="numeric"

@@ -1,7 +1,7 @@
 import { choiceColumn, textColumn, yesNoColumn } from '../../utils/csvImport.ts';
 import type { ColumnSpec, RowError } from '../../utils/csvImport.ts';
 import { normalizeGenderCell } from './memberGender.ts';
-import { normalizeDateOfBirthCell, normalizePhoneCell } from './memberRequired.ts';
+import { PHONE_CELL_HINT, normalizeDateOfBirthCell, normalizePhoneCell } from './memberRequired.ts';
 
 export interface ImportFamily {
   id: string;
@@ -77,7 +77,7 @@ export const memberImportColumns = (families: ImportFamily[], educationOptions?:
     label: 'Phone',
     required: true,
     normalize: normalizePhoneCell,
-    hint: '10 digits. A child can use a parent’s number.',
+    hint: `${PHONE_CELL_HINT} A child can use a parent’s number.`,
     example: '9876543210',
   },
   { key: 'gender', label: 'Gender', required: true, choices: ['Male', 'Female'], normalize: normalizeGenderCell },

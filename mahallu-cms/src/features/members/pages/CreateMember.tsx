@@ -10,6 +10,7 @@ import { RiHome5Line, RiLock2Line } from 'react-icons/ri';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import Alert from '@/components/ui/Alert';
 import Checkbox from '@/components/ui/Checkbox';
@@ -44,7 +45,6 @@ import { errorMessage } from '@/utils/errors';
 import { toast } from '@/store/toastStore';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { sanitizeDigits } from '@/utils/validation';
 
 const memberSchemaShape = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Enter the member’s name'),
@@ -111,6 +111,7 @@ export default function CreateMember() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -432,15 +433,10 @@ export default function CreateMember() {
                 helperText={dateOfBirth ? 'Calculated from date of birth.' : undefined}
               />
 
-              <Input
+              <PhoneField
+                control={control}
+                name="phone"
                 label="Phone"
-                type="tel"
-                inputMode="numeric"
-                {...register('phone')}
-                onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.phone?.message}
-                placeholder="9876543210"
-                maxLength={10}
                 required
                 helperText={isFamilyHead ? 'The family head signs in with this number.' : 'A child can use a parent’s number.'}
               />

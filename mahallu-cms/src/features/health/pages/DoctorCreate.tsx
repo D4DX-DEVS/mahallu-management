@@ -7,10 +7,11 @@ import { FiArrowLeft } from 'react-icons/fi';
 import { createHealthResource } from '@/services/healthService';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { phoneSchema, sanitizeDigits } from '@/utils/validation';
+import { phoneSchema } from '@/utils/validation';
 
 const doctorSchema = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Name is required'),
@@ -29,8 +30,8 @@ export default function DoctorCreate() {
 
   const {
     register,
+    control,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<DoctorFormData>({
     resolver: zodResolver(doctorSchema),
@@ -85,19 +86,7 @@ export default function DoctorCreate() {
               <Input {...register('specialty')} placeholder="e.g., Cardiology, Orthopedics" />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Contact Number *</label>
-              <Input
-                {...register('contactNo')}
-                onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                placeholder="Phone number"
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                className={errors.contactNo ? 'border-red-500' : ''}
-              />
-              {errors.contactNo && <span className="text-red-500 text-sm">{errors.contactNo.message}</span>}
-            </div>
+            <PhoneField control={control} name="contactNo" label="Contact Number" required />
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Availability</label>

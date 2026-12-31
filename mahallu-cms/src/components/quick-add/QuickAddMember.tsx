@@ -9,6 +9,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import DatePicker from '@/components/ui/DatePicker';
 import { memberService } from '@/services/memberService';
@@ -16,7 +17,6 @@ import { familyService } from '@/services/familyService';
 import { fetchAllPages } from '@/services/api';
 import { Family, Member } from '@/types';
 import { errorMessage } from '@/utils/errors';
-import { sanitizeDigits } from '@/utils/validation';
 
 // The same personal details as the New member form: the API refuses a new member without them.
 const memberSchema = z.object({
@@ -42,6 +42,7 @@ export default function QuickAddMember({ open, onClose, onCreated }: Props) {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -157,16 +158,11 @@ export default function QuickAddMember({ open, onClose, onCreated }: Props) {
             endMonth={LATEST_DOB}
           />
 
-          <Input
+          <PhoneField
+            control={control}
+            name="phone"
             label="Phone"
-            type="tel"
-            inputMode="numeric"
-            {...register('phone')}
-            onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-            error={errors.phone?.message}
             required
-            placeholder="9876543210"
-            maxLength={10}
             helperText="A child can use a parent’s number."
           />
 

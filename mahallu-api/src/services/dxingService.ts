@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse } from 'axios';
-import { maskPhone } from '../utils/phone';
+import { deliveryPhone, maskPhone } from '../utils/phone';
 
 // Create dedicated axios instance for DXING with interceptors
 const dxingAxios = axios.create();
@@ -48,36 +48,6 @@ dxingAxios.interceptors.response.use(
   }
 );
 
-interface NormalizedPhone {
-  normalized: string; // e.g., 919999999999
-  local: string; // 10-digit local number
-}
-
-/**
- * Normalize Indian phone numbers:
- * - strips non-digits
- * - removes leading + or 91
- * - ensures exactly 10 local digits
- * - returns normalized with 91 prefix
- */
-export const normalizeIndianPhone = (input: string): NormalizedPhone => {
-  const digits = (input || '').replace(/\D/g, '');
-
-  let local = digits;
-  if (local.startsWith('91') && local.length === 12) {
-    local = local.slice(2);
-  }
-
-  if (local.length !== 10) {
-    throw new Error('Invalid Indian phone number. Provide a 10-digit number with optional +91.');
-  }
-
-  return {
-    normalized: `91${local}`,
-    local,
-  };
-};
-
 const DXING_URL = 'https://app.dxing.in/api/send/otp'; // Corrected endpoint for OTP
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_RETRIES = 1; // total attempts = 1 + MAX_RETRIES
@@ -111,8 +81,10 @@ export const sendWhatsAppMessage = async (phone: string, message: string) => {
   // Validate credentials first
   const { secret, account } = validateCredentials();
 
-  // Log credential check (safely)
-  const { normalized } = normalizeIndianPhone(phone);
+  const normalized = deliveryPhone(phone);
+  if (!normalized) {
+    throw new Error('Invalid phone number. Provide a 10-digit Indian number, or one with + and its country code.');
+  }
 
   let lastError: any;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {

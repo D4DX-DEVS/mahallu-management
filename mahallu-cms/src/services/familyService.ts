@@ -86,7 +86,7 @@ export const familyService = {
     return response.data;
   },
 
-  bulkImportFamilies: async (families: Array<Record<string, any>>, options: { dryRun?: boolean } = {}) => {
+  bulkImportFamilies: async (families: Array<Record<string, any>>, options: { dryRun?: boolean; varisangyaGrades?: string[] } = {}) => {
     const response = await api.post<{ success: boolean; data: { imported: number } }>(
       '/families/bulk-import',
       { families, ...options }

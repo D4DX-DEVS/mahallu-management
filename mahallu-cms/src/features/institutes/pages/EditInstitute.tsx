@@ -7,13 +7,14 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ROUTES } from '@/constants/routes';
 import { instituteService } from '@/services/instituteService';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const instituteSchema = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Name is required'),
@@ -38,6 +39,7 @@ export default function EditInstitute() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
@@ -153,15 +155,7 @@ export default function EditInstitute() {
               ]}
             />
             <Input label="Join Date" type="date" {...register('joinDate')} error={errors.joinDate?.message} />
-            <Input
-              label="Contact No"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              {...register('contactNo')}
-              onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-              error={errors.contactNo?.message}
-            />
+            <PhoneField control={control} name="contactNo" label="Contact No" />
             <Input label="Email" type="email" {...register('email')} error={errors.email?.message} />
             <Select
               label="Status"

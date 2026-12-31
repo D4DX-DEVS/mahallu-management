@@ -1,10 +1,11 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { FiCheckCircle, FiSend } from 'react-icons/fi';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import {
@@ -14,16 +15,15 @@ import {
 } from '@/services/demoRequestService';
 import { KERALA_DISTRICTS } from '@/constants/locations';
 import { errorMessage } from '@/utils/errors';
+import { normalizePhone } from '@/utils/phoneNumber';
 
-/* Indian mobile numbers only, like sign-in: the field holds the bare 10 digits. */
-const PHONE_LENGTH = 10;
 const REQUIRED = 'ഈ വിവരം നൽകുക';
-const PHONE_ERROR = '10 അക്ക മൊബൈൽ നമ്പർ നൽകുക';
+const PHONE_ERROR = 'ശരിയായ മൊബൈൽ നമ്പർ നൽകുക';
 const tooLong = (max: number) => `പരമാവധി ${max} അക്ഷരങ്ങൾ`;
 
 const requiredText = (max: number, min = 1) => z.string().trim().min(min, REQUIRED).max(max, tooLong(max));
 const optionalText = (max: number) => z.string().trim().max(max, tooLong(max)).optional();
-const phone = z.string().trim().regex(/^[0-9]{10}$/, PHONE_ERROR);
+const phone = z.string({ required_error: PHONE_ERROR }).refine((value) => normalizePhone(value) !== undefined, PHONE_ERROR);
 const optionalPhone = z.union([z.literal(''), phone]).optional();
 
 const schema = z.object({
@@ -43,7 +43,6 @@ const schema = z.object({
 
 /* Not z.infer: with strictNullChecks off, zod's inferred keys all turn optional. */
 type FormData = DemoRequestInput;
-type PhoneField = 'contactNumber' | 'whatsappNumber' | 'contactPersonPhone' | 'contactPersonWhatsapp';
 
 const DEFAULT_VALUES: Partial<FormData> = { district: '' };
 const DISTRICT_OPTIONS = [{ value: '', label: 'ജില്ല തിരഞ്ഞെടുക്കുക...' }, ...KERALA_DISTRICTS];
@@ -59,6 +58,7 @@ export default function DemoRequestDialog({ isOpen, onClose }: DemoRequestDialog
   const [error, setError] = useState('');
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
@@ -72,26 +72,6 @@ export default function DemoRequestDialog({ isOpen, onClose }: DemoRequestDialog
       setError('');
     }
   }, [isOpen, reset]);
-
-  /* Keep only digits, and drop a pasted "+91" prefix, before the form reads the value. */
-  const phoneRegister = (field: PhoneField) => {
-    const registration = register(field);
-    return {
-      ...registration,
-      onChange: (event: ChangeEvent<HTMLInputElement>) => {
-        let digits = event.target.value.replace(/\D/g, '');
-        if (digits.length > PHONE_LENGTH && digits.startsWith('91')) digits = digits.slice(2);
-        event.target.value = digits.slice(0, PHONE_LENGTH);
-        return registration.onChange(event);
-      },
-    };
-  };
-
-  const phoneProps = {
-    type: 'tel',
-    inputMode: 'numeric' as const,
-    placeholder: '10 അക്ക മൊബൈൽ നമ്പർ',
-  };
 
   const onSubmit = async (data: FormData) => {
     try {
@@ -169,20 +149,20 @@ export default function DemoRequestDialog({ isOpen, onClose }: DemoRequestDialog
               {...register('officeBearerName')}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
+              <PhoneField
+                control={control}
+                name="contactNumber"
                 label={LABELS.contactNumber}
-                autoComplete="tel-national"
+                autoComplete="tel"
                 required
-                error={errors.contactNumber?.message}
-                {...phoneProps}
-                {...phoneRegister('contactNumber')}
+                invalidMessage={PHONE_ERROR}
               />
-              <Input
+              <PhoneField
+                control={control}
+                name="whatsappNumber"
                 label={LABELS.whatsappNumber}
                 required
-                error={errors.whatsappNumber?.message}
-                {...phoneProps}
-                {...phoneRegister('whatsappNumber')}
+                invalidMessage={PHONE_ERROR}
               />
             </div>
           </div>
@@ -194,17 +174,17 @@ export default function DemoRequestDialog({ isOpen, onClose }: DemoRequestDialog
               {...register('contactPersonName')}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
+              <PhoneField
+                control={control}
+                name="contactPersonPhone"
                 label={LABELS.contactPersonPhone}
-                error={errors.contactPersonPhone?.message}
-                {...phoneProps}
-                {...phoneRegister('contactPersonPhone')}
+                invalidMessage={PHONE_ERROR}
               />
-              <Input
+              <PhoneField
+                control={control}
+                name="contactPersonWhatsapp"
                 label={LABELS.contactPersonWhatsapp}
-                error={errors.contactPersonWhatsapp?.message}
-                {...phoneProps}
-                {...phoneRegister('contactPersonWhatsapp')}
+                invalidMessage={PHONE_ERROR}
               />
             </div>
           </div>

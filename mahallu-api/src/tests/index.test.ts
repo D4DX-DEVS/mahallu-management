@@ -42,6 +42,7 @@ import './educationReportScope.test';
 import './errorLeakage.test';
 import './examAttendanceInstituteScope.test';
 import './excelImport.test';
+import './phoneNumber.test';
 import './exportCsv.test';
 import './familyMemberTenantScope.test';
 import './financialAudit.test';

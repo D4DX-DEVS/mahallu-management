@@ -50,6 +50,14 @@ export interface ITenant extends Document {
   updatedAt: Date;
 }
 
+/** What a new Mahallu starts with. */
+export const DEFAULT_VARISANGYA_GRADES = [
+  { name: 'Grade A', amount: 100 },
+  { name: 'Grade B', amount: 75 },
+  { name: 'Grade C', amount: 50 },
+  { name: 'Grade D', amount: 25 },
+];
+
 const TenantSchema = new Schema<ITenant>(
   {
     name: {
@@ -122,12 +130,7 @@ const TenantSchema = new Schema<ITenant>(
             amount: { type: Number, required: true },
           },
         ],
-        default: [
-          { name: 'Grade A', amount: 100 },
-          { name: 'Grade B', amount: 75 },
-          { name: 'Grade C', amount: 50 },
-          { name: 'Grade D', amount: 25 },
-        ],
+        default: DEFAULT_VARISANGYA_GRADES,
       },
       educationOptions: {
         type: [String],

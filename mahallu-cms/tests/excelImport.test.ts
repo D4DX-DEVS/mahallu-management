@@ -10,7 +10,7 @@ import {
   parseSheet,
 } from '../src/utils/csvImport.ts';
 import { buildTemplate, readExcel } from '../src/utils/excelFile.ts';
-import { familyImportColumns } from '../src/features/families/familyImport.ts';
+import { familyImportColumns, gradesInFile, newGradesNotice } from '../src/features/families/familyImport.ts';
 import { checkMemberRows, memberImportColumns } from '../src/features/members/memberImport.ts';
 
 const FAMILIES = [
@@ -97,6 +97,23 @@ describe('reading a filled template', () => {
   test('families: a list the Mahallu has not set up yet takes any text', () => {
     const columns = familyImportColumns({ areaOptions: [], varisangyaGrades: [] });
     assert.deepEqual(parseCsv('House Name,Area\nBaith,East\n', columns).rows, [{ houseName: 'Baith', area: 'East' }]);
+  });
+
+  test('families: a grade the Mahallu has not set up is kept as typed, and announced once before saving', async () => {
+    const { rows, errors } = await roundTrip('Families', familyColumns, [
+      { 'House Name': 'A', 'Varisangya Grade': 'Grade 10' },
+      { 'House Name': 'B', 'Varisangya Grade': 'grade a', 'Contact No.': '+971 50 123 4567' },
+      { 'House Name': 'C', 'Varisangya Grade': 'Grade 2' },
+      { 'House Name': 'D', 'Varisangya Grade': 'grade  2' },
+      { 'House Name': 'D2', 'Varisangya Grade': 'Grade  E' },
+      { 'House Name': 'E' },
+    ]);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(rows.map((r) => r.varisangyaGrade), ['Grade 10', 'Grade A', 'Grade 2', 'grade  2', 'Grade  E', undefined]);
+    assert.equal(rows[1].contactNo, '+971501234567');
+    assert.deepEqual(gradesInFile(rows), ['Grade 2', 'Grade 10', 'Grade A', 'Grade E']);
+    assert.match(newGradesNotice(rows, familyColumns)!, /^New varisangya grades: Grade 2, Grade 10, Grade E\. /);
+    assert.equal(newGradesNotice(rows.slice(1, 2), familyColumns), undefined);
   });
 
   test('members: the family is found by dropdown text, Family ID or a unique house name', async () => {

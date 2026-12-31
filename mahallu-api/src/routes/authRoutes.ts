@@ -53,9 +53,9 @@ const router = express.Router();
  *             properties:
  *               phone:
  *                 type: string
- *                 pattern: '^[0-9]{10}$'
+ *                 pattern: '^([0-9]{10}|\+[1-9][0-9]{6,14})$'
  *                 example: '9999999999'
- *                 description: 10-digit phone number
+ *                 description: 10 digits for an Indian number, or + and the country code for any other (+971501234567)
  *               password:
  *                 type: string
  *                 example: 'admin123'
@@ -136,7 +136,7 @@ router.post('/sign-in-method', sendOTPValidation, validationHandler, signInMetho
  *             properties:
  *               phone:
  *                 type: string
- *                 pattern: '^[0-9]{10}$'
+ *                 pattern: '^([0-9]{10}|\+[1-9][0-9]{6,14})$'
  *                 example: '9999999999'
  *     responses:
  *       200:
@@ -182,7 +182,7 @@ router.post('/send-otp', sendOTPValidation, validationHandler, sendOtpRateLimite
  *             properties:
  *               phone:
  *                 type: string
- *                 pattern: '^[0-9]{10}$'
+ *                 pattern: '^([0-9]{10}|\+[1-9][0-9]{6,14})$'
  *                 example: '9999999999'
  *               otp:
  *                 type: string

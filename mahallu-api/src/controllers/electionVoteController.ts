@@ -18,6 +18,7 @@ import {
 import { isValidId, MSG } from '../utils/scope';
 import { sendFailure } from '../utils/userMessages';
 import { canonicalPhone } from '../utils/phone';
+import { isStoredPhone } from '../shared/phoneNumber';
 import { regexLiteral } from '../utils/queryGuard';
 
 /*
@@ -230,8 +231,8 @@ export const verifyPublicVoter = async (req: Request, res: Response) => {
     const familyCode = typeof req.body?.familyId === 'string' ? req.body.familyId.trim().slice(0, 40) : '';
     const phone = canonicalPhone(typeof req.body?.phone === 'string' ? req.body.phone : '');
     const day = typedDay(req.body?.dateOfBirth);
-    if (!familyCode || phone.length !== 10 || !day) {
-      return res.status(400).json({ success: false, message: 'Please enter your Family ID, a 10-digit mobile number and your date of birth.' });
+    if (!familyCode || !isStoredPhone(phone) || !day) {
+      return res.status(400).json({ success: false, message: 'Please enter your Family ID, a full mobile number and your date of birth.' });
     }
 
     const family: any = await Family.findOne({
@@ -245,7 +246,7 @@ export const verifyPublicVoter = async (req: Request, res: Response) => {
     const members: any[] = await Member.find({ tenantId: election.tenantId, familyId: family._id, status: 'active', isDead: { $ne: true } })
       .select('name mahallId familyId phone dateOfBirth')
       .lean();
-    const familyPhones = new Set([family.contactNo, ...members.map((m) => m.phone)].map((p) => canonicalPhone(p)).filter((p) => p.length === 10));
+    const familyPhones = new Set([family.contactNo, ...members.map((m) => m.phone)].map((p) => canonicalPhone(p)).filter(isStoredPhone));
     if (!familyPhones.has(phone)) return res.status(400).json({ success: false, message: MISMATCH });
 
     let matches = members.filter((m) => m.dateOfBirth && istDay(m.dateOfBirth) === day);

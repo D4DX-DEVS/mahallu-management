@@ -1,4 +1,5 @@
 import { body, param, query } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { EMAIL_KEEP_AS_TYPED } from './common';
 import { sanitizeRichText } from '../utils/htmlSanitizer';
 import { validCategoryValue } from './categoryValueValidation';
@@ -80,8 +81,8 @@ const optionalPhone = (field: string, label: string) =>
   body(field)
     .optional({ values: 'falsy' })
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage(`Please enter a 10-digit ${label}.`);
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, label));
 
 const optionalMemberRef = (field: string, label: string) =>
   body(field)
@@ -146,8 +147,8 @@ export const updateOwnProfileValidation = [
   body('phone')
     .optional({ values: 'falsy' })
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
     .optional({ values: 'falsy' })
     .trim()
@@ -372,8 +373,8 @@ export const createFamilyMemberValidation = [
   body('phone')
     .optional({ values: 'falsy' })
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit phone number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value)),
   // Required: Male + Female must add up to the member total.
   body('gender').trim().notEmpty().withMessage('Please choose the gender.'),
   validCategoryValue('gender', 'gender'),

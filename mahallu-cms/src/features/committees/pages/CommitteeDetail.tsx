@@ -90,7 +90,7 @@ export default function CommitteeDetail() {
   const memberColumns: TableColumn<Member>[] = [
     { key: 'name', label: 'Name', width: '6.75rem', render: (v) => <span>{toTitleCase(v)}</span> },
     { key: 'familyName', label: 'Family', width: '7.25rem', render: (v) => toTitleCase(v) },
-    { key: 'phone', label: 'Phone', width: '6.75rem' },
+    { key: 'phone', label: 'Phone', width: '9.5rem' },
   ];
 
   // Earlier Mahallu committee terms are edited and deleted only from the Mahallu committee page.

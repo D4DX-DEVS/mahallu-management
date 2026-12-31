@@ -1556,8 +1556,8 @@ Optional:
 Validation is enforced with `express-validator` + centralized validation handler.
 
 - **Auth validations:**
-  - `login.phone`: exactly 10 digits (`^[0-9]{10}$`)
-  - `send-otp.phone`, `verify-otp.phone`: 10 digits with optional `+91` / `91`
+  - `login.phone`: 10 digits, or `+`, country code and number outside India (`+971501234567`)
+  - `send-otp.phone`, `verify-otp.phone`: 10 digits with optional `+91` / `91`, or `+`, country code and number outside India
   - `verify-otp.otp`: exactly 6 digits
   - `change-password.newPassword`: minimum 6 chars
 - **Param validations:** most `:id` params require valid Mongo ObjectId.

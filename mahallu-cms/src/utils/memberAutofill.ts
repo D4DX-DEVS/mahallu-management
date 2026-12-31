@@ -1,4 +1,5 @@
 import type { Family, Member } from '@/types';
+import { normalizePhone } from './phoneNumber.ts';
 
 /**
  * What picking a member fills in on a form, as plain functions with no React in them.
@@ -32,11 +33,8 @@ export const familyIdOf = (member: { familyId?: unknown } | null | undefined): s
   return clean(raw);
 };
 
-/** A phone as the forms store it: digits only, the last ten when the number carries a country code. */
-export const phoneDigits = (phone: unknown): string => {
-  const digits = String(phone ?? '').replace(/\D/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-};
+/** A phone as the forms store it (utils/phoneNumber.ts), or '' when the member has no usable number. */
+export const storedPhone = (phone: unknown): string => normalizePhone(phone) ?? '';
 
 /** `YYYY-MM-DD` for a date input, or '' when there is no usable date. */
 export const dateInputValue = (value: unknown): string => {
@@ -88,7 +86,7 @@ export const deceasedFill = (member: Member): Fill => ({
 export const applicantFill = (member: Member): Fill => ({
   applicantName: clean(member.name),
   applicantNameMl: clean(member.nameMl),
-  applicantPhone: phoneDigits(member.phone),
+  applicantPhone: storedPhone(member.phone),
 });
 
 /** Nikah registration: the groom or the bride, plus the member id and the family's address. */
@@ -116,7 +114,7 @@ export const inheritanceFill = (member: Member): Fill => ({
 export const khateebFill = (member: Member): Fill => ({
   name: clean(member.name),
   nameMl: clean(member.nameMl),
-  contactNo: phoneDigits(member.phone),
+  contactNo: storedPhone(member.phone),
 });
 
 /* ---------- the planner ---------- */

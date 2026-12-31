@@ -12,6 +12,7 @@ import { getPaginationParams, createPaginationResponse } from '../utils/paginati
 import { sendFailure } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
 import { verifyTenantOwnership } from '../utils/tenantCheck';
+import { samePhone } from '../utils/phone';
 
 const USERNAME_TAKEN = 'That username is already taken. Please choose another.';
 
@@ -454,7 +455,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     // another Mahallu's admin) and switch straight into that account with no OTP.
     // Changing the number you sign in with has to go through the OTP-verified flow.
     const isOwnRecord = String(existingUser._id) === String(req.user?._id);
-    if (!req.isSuperAdmin && isOwnRecord && phone !== undefined && phone !== existingUser.phone) {
+    if (!req.isSuperAdmin && isOwnRecord && phone !== undefined && !samePhone(phone, existingUser.phone)) {
       return res.status(403).json({
         success: false,
         message: "You can't change your own phone number here. Please ask your Mahallu admin or request a change from your profile.",
