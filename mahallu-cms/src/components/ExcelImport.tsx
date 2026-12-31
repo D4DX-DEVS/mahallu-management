@@ -28,7 +28,10 @@ interface ExcelImportProps {
   loadColumns: (tenantId: string) => Promise<ColumnSpec[] | null>;
   /** Rules that need more than one cell. */
   checkRows?: (rows: Record<string, string>[]) => RowError[];
-  onImport: SendRows;
+  /** Something the admin should know before saving, worked out from the file's rows. */
+  notice?: (rows: Record<string, string>[], columns: ColumnSpec[]) => string | undefined;
+  /** Sends one batch. `fileRows` is every row of the file, for what must be decided over all of them. */
+  onImport: (...args: [...Parameters<SendRows>, fileRows: Record<string, string>[]]) => ReturnType<SendRows>;
   onImported: () => void;
 }
 
@@ -36,7 +39,7 @@ interface ExcelImportProps {
  * The two bulk-add buttons of a list page: "Import template" downloads the Excel sheet to fill in, "Upload Excel"
  * uploads the filled sheet. For the Mahallu admin and the super admin, as the API requires.
  */
-export default function ExcelImport({ entity, loadColumns, checkRows, onImport, onImported }: ExcelImportProps) {
+export default function ExcelImport({ entity, loadColumns, checkRows, notice, onImport, onImported }: ExcelImportProps) {
   const { user, currentTenantId, isSuperAdmin } = useAuthStore();
   const copy = COPY[entity];
   const [loading, setLoading] = useState<'template' | 'upload' | null>(null);
@@ -117,8 +120,10 @@ export default function ExcelImport({ entity, loadColumns, checkRows, onImport, 
     try {
       setProgress('Checking…');
       setErrors([]);
-      const { imported, signInsFailed, rowErrors } = await importInBatches(parsed.rows, onImport, (saved) =>
-        setProgress(`Saving ${saved} of ${total}…`)
+      const { imported, signInsFailed, rowErrors } = await importInBatches(
+        parsed.rows,
+        (batch, options) => onImport(batch, options, parsed.rows),
+        (saved) => setProgress(`Saving ${saved} of ${total}…`)
       );
       if (rowErrors.length > 0) {
         setErrors(rowErrors.map((e) => sheetRow(parsed, e)));
@@ -150,6 +155,7 @@ export default function ExcelImport({ entity, loadColumns, checkRows, onImport, 
   };
 
   const ready = parsed !== null && parsed.rows.length > 0 && errors.length === 0;
+  const noticeText = ready ? notice?.(parsed.rows, columns ?? []) : undefined;
 
   return (
     <>
@@ -202,6 +208,8 @@ export default function ExcelImport({ entity, loadColumns, checkRows, onImport, 
               {reading ? 'Reading the file…' : `${pluralise(parsed!.rows.length, copy.one)} found`}
             </p>
           )}
+
+          {noticeText && <Alert variant="info">{noticeText}</Alert>}
 
           {parsed && parsed.unknownColumns.length > 0 && (
             <Alert variant="warning" title="These columns will not be added">

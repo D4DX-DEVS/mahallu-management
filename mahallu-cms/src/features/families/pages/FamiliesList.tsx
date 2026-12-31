@@ -17,7 +17,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ActionsMenu from '@/components/ui/ActionsMenu';
 import PageHeader from '@/components/layout/PageHeader';
 import ExcelImport from '@/components/ExcelImport';
-import { familyImportColumns } from '../familyImport';
+import { familyImportColumns, gradesInFile, newGradesNotice } from '../familyImport';
 import { TableColumn, Pagination as PaginationType, SortState } from '@/types';
 import { Family } from '@/types';
 import { ROUTES } from '@/constants/routes';
@@ -234,7 +234,7 @@ export default function FamiliesList() {
       width: '7rem',
     },
     { key: 'houseNo', label: 'House no.', priority: 'tertiary', width: '7rem' },
-    { key: 'contactNo', label: 'Phone', priority: 'secondary', width: '7.5rem' },
+    { key: 'contactNo', label: 'Phone', priority: 'secondary', width: '9.5rem' },
     {
       key: 'actions',
       label: '',
@@ -296,7 +296,10 @@ export default function FamiliesList() {
             <ExcelImport
               entity="families"
               loadColumns={async (tenantId) => familyImportColumns((await tenantService.getById(tenantId)).settings)}
-              onImport={familyService.bulkImportFamilies}
+              notice={newGradesNotice}
+              onImport={(rows, options, fileRows) =>
+                familyService.bulkImportFamilies(rows, { ...options, varisangyaGrades: gradesInFile(fileRows) })
+              }
               onImported={fetchFamilies}
             />
             <Link to={ROUTES.FAMILIES.CREATE}>

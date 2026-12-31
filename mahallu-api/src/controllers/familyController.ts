@@ -13,6 +13,7 @@ import { isValidId, MSG, tenantFilterFor } from '../utils/scope';
 import { createWithNumber, reserveNumbers } from '../services/numberingService';
 import Cluster from '../models/Cluster';
 import { RowError, cellText, loadChoiceCheck } from '../utils/importRows';
+import { ensureVarisangyaGrades } from '../services/varisangyaGrades';
 
 /** The Mahallu a new family is written into: the caller's own; only a super admin may name one in the body. */
 const writeTenantOf = (req: AuthRequest): string | undefined => {
@@ -230,6 +231,9 @@ const WELFARE_STATUSES = ['none', 'receiving', 'applied', 'needs_review'];
 /**
  * Bulk import families (the Excel/CSV file is parsed client-side into a JSON array). Max 500 rows; nothing is
  * saved when any row is refused. With `dryRun: true` the rows are only checked.
+ *
+ * A varisangya grade the Mahallu has not set up yet is added to its settings. A file too long for one request
+ * sends the grades of all its rows as `varisangyaGrades` with each part, so that they are added in one serial order.
  */
 export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
   try {
@@ -277,7 +281,7 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
         areaMl: f.areaMl || f.area_ml || undefined,
         place: f.place || undefined,
         placeMl: f.placeMl || f.place_ml || undefined,
-        varisangyaGrade: f.varisangyaGrade || f.varisangyaGrade_grade || undefined,
+        varisangyaGrade: cellText(f.varisangyaGrade || f.varisangyaGrade_grade),
         houseNo: cellText(f.houseNo),
         wardNumber: cellText(f.wardNumber),
         economicStatus: cellText(f.economicStatus),
@@ -294,6 +298,12 @@ export const bulkImportFamilies = async (req: AuthRequest, res: Response) => {
     }
 
     if (req.body.dryRun === true) return res.json({ success: true, data: { imported: 0 } });
+
+    const usedGrades: string[] = docs.map((doc) => doc.varisangyaGrade).filter(Boolean);
+    if (usedGrades.length > 0) {
+      const gradeName = await ensureVarisangyaGrades(tenantId, [...(req.body.varisangyaGrades ?? []), ...usedGrades]);
+      docs.forEach((doc) => { if (doc.varisangyaGrade) doc.varisangyaGrade = gradeName(doc.varisangyaGrade); });
+    }
 
     // Reserve one block of consecutive ids from the atomic counter (after validation, so a rejected
     // file burns no numbers). A block that overlaps an id already in use is discarded for a new one.

@@ -921,7 +921,16 @@ const importRows = (field: string, label: string, requiredColumn: string) =>
       return true;
     });
 
-export const bulkImportFamiliesValidation = [importRows('families', 'families', 'houseName')];
+export const bulkImportFamiliesValidation = [
+  importRows('families', 'families', 'houseName'),
+  body('varisangyaGrades')
+    .optional()
+    .isArray({ max: 5000 })
+    .withMessage('We couldn’t read that file. Please check the columns and try again.')
+    .bail()
+    .custom((names: unknown[]) => names.every((name) => typeof name === 'string' && name.length <= 200))
+    .withMessage('Please keep each varisangya grade to 200 characters or less.'),
+];
 
 export const bulkImportMembersValidation = [
   // Without it, each row names its own family (memberController.bulkImportMembers).

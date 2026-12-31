@@ -124,6 +124,11 @@ router.get('/stats', listQuery(), validationHandler, getFamilyStats);
  *                       type: string
  *                     specialRequirements:
  *                       type: string
+ *               varisangyaGrades:
+ *                 type: array
+ *                 description: The grades of every row, when the file is sent in parts. Grades missing from the Mahallu settings are added there in serial order, at the default varisangya amount.
+ *                 items:
+ *                   type: string
  *     responses:
  *       201:
  *         description: Number of families imported

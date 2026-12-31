@@ -195,4 +195,58 @@ describe('[isolated] excelImport', () => {
       ['12/345', '7', 'own', 'applied', 'Ramp', 'approved', 'FID3']
     );
   });
+
+  test('members and families keep a phone number of another country; a head signs in with it', async () => {
+    const reply = await importMembers([row({ isFamilyHead: 'true', phone: '+971501234567' })]);
+    assert.equal(reply.status, 201, JSON.stringify(reply.body));
+    assert.equal(saved()[0].phone, '+971501234567');
+    assert.equal((fakes.users.store.docs.find((d) => d.memberId) as any).phone, '+971501234567');
+    const bad = await importMembers([row({ phone: '+97150' })], { dryRun: true });
+    assert.deepEqual(bad.body.errors, [{ row: 1, message: 'Please enter a valid phone number for the selected country.' }]);
+  });
+
+  describe('varisangya grades the Mahallu has not set up', () => {
+    const importFamilies = (families: unknown[], extra = {}) => call(bulkImportFamilies, { ...admin, body: { families, ...extra } });
+    const settings = (value: unknown) => { fakes.tenants.store.docs[0].settings = value; };
+    const grades = () => (fakes.tenants.store.docs[0] as any).settings.varisangyaGrades.map((g: any) => [g.name, g.amount]);
+    const gradeOf = (houseName: string) => (fakes.families.store.docs.find((d) => d.houseName === houseName) as any).varisangyaGrade;
+    const house = (houseName: string, varisangyaGrade?: string) => ({ houseName, varisangyaGrade });
+
+    test('are added to its settings after the existing ones, in serial order, at the default amount', async () => {
+      settings({ varisangyaAmount: 60, varisangyaGrades: [{ name: 'Gold', amount: 500 }, { name: 'Grade A', amount: 100 }], areaOptions: ['North'] });
+      const reply = await importFamilies([
+        house('H1', 'Grade 10'), house('H2', 'Grade F'), house('H3', 'grade  a'), house('H4', 'Grade 2'), house('H5', 'Grade E'), house('H6', 'grade e'), house('H7'),
+      ]);
+      assert.equal(reply.status, 201, JSON.stringify(reply.body));
+      assert.deepEqual(grades(), [['Gold', 500], ['Grade A', 100], ['Grade 2', 60], ['Grade 10', 60], ['Grade E', 60], ['Grade F', 60]]);
+      assert.deepEqual((fakes.tenants.store.docs[0] as any).settings.areaOptions, ['North'], 'other settings are untouched');
+      assert.equal(gradeOf('H3'), 'Grade A', 'saved as settings spell it');
+      assert.equal(gradeOf('H6'), 'Grade E');
+      assert.equal(gradeOf('H7'), undefined);
+
+      await importFamilies([house('H8', 'Grade F'), house('H9', 'GRADE E')]);
+      assert.equal(grades().length, 6, 'a second import adds none of them again');
+    });
+
+    test('a file sent in parts names all its grades with the first one, so the order stays serial', async () => {
+      settings({ varisangyaGrades: [] });
+      const varisangyaGrades = ['Grade C', 'Grade A', 'Grade B'];
+      await importFamilies([house('H1', 'Grade C'), house('H2', 'Grade A')], { varisangyaGrades });
+      await importFamilies([house('H3', 'Grade B')], { varisangyaGrades });
+      assert.deepEqual(grades(), [['Grade A', 0], ['Grade B', 0], ['Grade C', 0]]);
+    });
+
+    test('a Mahallu still on the standard list keeps it', async () => {
+      settings({ varisangyaAmount: 40 });
+      await importFamilies([house('H1', 'Grade E'), house('H2', 'Grade B')]);
+      assert.deepEqual(grades(), [['Grade A', 100], ['Grade B', 75], ['Grade C', 50], ['Grade D', 25], ['Grade E', 40]]);
+    });
+
+    test('a dry run, or a file with a refused row, adds nothing', async () => {
+      settings({ varisangyaGrades: [{ name: 'Grade A', amount: 100 }] });
+      assert.equal((await importFamilies([house('H1', 'Grade Z')], { dryRun: true })).status, 200);
+      assert.equal((await importFamilies([house('H1', 'Grade Z'), house('')])).status, 400);
+      assert.deepEqual(grades(), [['Grade A', 100]]);
+    });
+  });
 });
