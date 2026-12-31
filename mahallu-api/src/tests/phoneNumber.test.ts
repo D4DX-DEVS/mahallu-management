@@ -5,7 +5,7 @@ import path from 'path';
 import User from '../models/User';
 import Member from '../models/Member';
 import OTP from '../models/OTP';
-import { sendOTP, verifyOTP } from '../controllers/otpController';
+import { sendOTP, signInMethod, verifyOTP } from '../controllers/otpController';
 import { loginRateLimiter } from '../middleware/rateLimit';
 import { createUserValidation } from '../validations/userValidation';
 import {
@@ -105,9 +105,10 @@ describe('phone numbers', () => {
   });
 
   test('an OTP signs in the account with that foreign number, and not the Indian one that reads alike', async () => {
-    const saved = { env: process.env.NODE_ENV, secret: process.env.JWT_SECRET };
+    const saved = { env: process.env.NODE_ENV, secret: process.env.JWT_SECRET, echo: process.env.OTP_DEV_ECHO };
     process.env.NODE_ENV = 'test';
     process.env.JWT_SECRET = 'phone-number-test-secret';
+    process.env.OTP_DEV_ECHO = 'true'; // the reply carries the code, and no WhatsApp message is sent
     const abroad = oid();
     const user = (over: Record<string, unknown>) => ({ role: 'super_admin', isSuperAdmin: true, status: 'active', tokenVersion: 0, ...over });
     const fakes = [
@@ -127,10 +128,21 @@ describe('phone numbers', () => {
       assert.equal(String(reply.body.data.user._id ?? reply.body.data.user.id), String(abroad));
     } finally {
       fakes.forEach((f) => f.restore());
-      for (const [key, value] of [['NODE_ENV', saved.env], ['JWT_SECRET', saved.secret]] as const) {
+      for (const [key, value] of [['NODE_ENV', saved.env], ['JWT_SECRET', saved.secret], ['OTP_DEV_ECHO', saved.echo]] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+    }
+  });
+
+  test('the first sign-in step finds a Super Admin by a foreign number, and only that one', async () => {
+    const users = installFake(User, [{ _id: oid(), phone: '+6591234567', role: 'super_admin', isSuperAdmin: true, status: 'active' }]);
+    const method = async (phone: string) => (await call(signInMethod, { body: { phone } })).body.data.method;
+    try {
+      assert.equal(await method('+65 9123 4567'), 'otp');
+      assert.equal(await method('6591234567'), 'password', 'the Indian number that reads alike');
+    } finally {
+      users.restore();
     }
   });
 

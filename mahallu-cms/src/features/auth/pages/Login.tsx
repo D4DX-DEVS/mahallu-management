@@ -31,6 +31,7 @@ import { errorMessage } from '@/utils/errors';
 import { phoneSchema } from '@/utils/validation';
 import { peekAuthNotice, clearAuthNotice } from '@/utils/authNotice';
 import { formatPhoneNumber, toTitleCase } from '@/utils/format';
+import { canChangeOwnPassword } from '@/features/users/credentialRules';
 
 const otpPhoneSchema = z.object({ phone: phoneSchema });
 
@@ -140,7 +141,7 @@ export default function Login() {
         .catch(() => {});
     }
 
-    if (auth.user.passwordResetRequired) {
+    if (auth.user.passwordResetRequired && canChangeOwnPassword(auth.user.role)) {
       navigate('/settings/security');
       return;
     }

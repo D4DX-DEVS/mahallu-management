@@ -12,8 +12,8 @@ import Institute from '../models/Institute';
 
 import { sendFailure } from '../utils/userMessages';
 import crypto from 'crypto';
-import { deliveryPhone, getPhoneVariants, maskPhone } from '../utils/phone';
-import { isDevelopmentEnvironment } from '../utils/env';
+import { deliveryPhone, getPhoneVariants, maskPhone, samePhone } from '../utils/phone';
+import { isLocalOtpEnabled } from '../utils/env';
 import { signSessionToken, toPublicUser } from '../utils/sessionToken';
 import { verifyAndConsumeOtp } from '../services/otpService';
 import { HEAD_ONLY_MESSAGE, HEAD_PASSWORD_ONLY_MESSAGE, mayMemberSignIn, maySignIn } from '../services/familyHeadLogin';
@@ -22,12 +22,35 @@ import { isTenantActive, TENANT_SUSPENDED_MESSAGE } from '../services/tenantStat
 // App Store Review test account — OTP is always 123456 for this number
 const APP_STORE_TEST_PHONE = '918877665544';
 
+/**
+ * The first step of sign-in: does this phone number continue with an OTP or a password?
+ *
+ * Only an active Super Admin account continues with an OTP. Every other number, one with no account
+ * included, is answered 'password', so this says nothing about who else has an account. The App Store
+ * review number signs in with its documented OTP whatever roles it holds.
+ */
+export const signInMethod = async (req: Request, res: Response) => {
+  try {
+    if (samePhone(req.body.phone, APP_STORE_TEST_PHONE)) {
+      return res.json({ success: true, data: { method: 'otp' } });
+    }
+    const superAdmin = await User.findOne({
+      phone: { $in: getPhoneVariants(req.body.phone) },
+      isSuperAdmin: true,
+      status: 'active',
+    }).select('_id');
+    res.json({ success: true, data: { method: superAdmin ? 'otp' : 'password' } });
+  } catch (error: any) {
+    sendFailure(res, error, "We couldn't check that phone number. Please try again.");
+  }
+};
+
 // Generate and send OTP
 export const sendOTP = async (req: Request, res: Response) => {
   try {
     const { phone } = req.body;
-    // Fail closed: only an explicit development/test NODE_ENV may generate or echo a code locally.
-    const isDevelopment = isDevelopmentEnvironment();
+    // Fail closed: only a development server that also asks for it may generate or echo a code locally.
+    const localOtp = isLocalOtpEnabled();
 
     if (!phone) {
       return res.status(400).json({
@@ -116,7 +139,7 @@ export const sendOTP = async (req: Request, res: Response) => {
       return res.json({
         success: true,
         message: 'OTP sent',
-        ...(isDevelopment && { otp: '123456' }),
+        ...(localOtp && { otp: '123456' }),
       });
     }
     // ────────────────────────────────────────────────────────────────────────────
@@ -185,7 +208,7 @@ export const sendOTP = async (req: Request, res: Response) => {
     let otpCode: string;
     let otp: any;
 
-    if (!isDevelopment) {
+    if (!localOtp) {
       console.info(`[OTP] Sending via DXING to ${maskPhone(normalizedPhone)}`);
 
       // Use DXING's OTP template - DXING will generate and send the OTP
@@ -274,7 +297,7 @@ export const sendOTP = async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'OTP sent',
-      ...(isDevelopment && { otp: otpCode }),
+      ...(localOtp && { otp: otpCode }),
     });
   } catch (error: any) {
     sendFailure(res, error, 'We couldn\'t send the OTP. Please try again.');

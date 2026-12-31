@@ -14,9 +14,9 @@ import {
   exitImpersonation,
   logout,
 } from '../controllers/authController';
-import { sendOTP, verifyOTP } from '../controllers/otpController';
+import { sendOTP, signInMethod, verifyOTP } from '../controllers/otpController';
 import { authMiddleware, superAdminOnly } from '../middleware/authMiddleware';
-import { verifyOtpRateLimiter, loginRateLimiter, sendOtpRateLimiter, switchAccountRateLimiter, selectAccountRateLimiter } from '../middleware/rateLimit';
+import { verifyOtpRateLimiter, loginRateLimiter, sendOtpRateLimiter, switchAccountRateLimiter, selectAccountRateLimiter, signInMethodRateLimiter } from '../middleware/rateLimit';
 import { validationHandler } from '../middleware/validationHandler';
 import {
   loginValidation,
@@ -86,6 +86,36 @@ const router = express.Router();
  *         description: Account is inactive
  */
 router.post('/login', loginValidation, validationHandler, loginRateLimiter, login);
+
+/**
+ * @swagger
+ * /auth/sign-in-method:
+ *   post:
+ *     summary: Whether a phone number signs in with an OTP or a password
+ *     tags: [Authentication]
+ *     description: Answers `otp` for an active Super Admin and `password` for every other number, known or not
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - phone
+ *             properties:
+ *               phone:
+ *                 type: string
+ *                 example: '9999999999'
+ *     responses:
+ *       200:
+ *         description: The sign-in method (`otp` or `password`)
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ *       429:
+ *         description: Too many requests
+ */
+router.post('/sign-in-method', sendOTPValidation, validationHandler, signInMethodRateLimiter, signInMethod);
 
 /**
  * @swagger

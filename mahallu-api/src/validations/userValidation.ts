@@ -95,7 +95,8 @@ export const updateUserValidation = [
     .custom(isStoredPhone)
     .withMessage((value: unknown) => phoneMessage(value)),
   body('email')
-    .optional()
+    // An empty value clears the email; only a filled one is checked.
+    .optional({ values: 'falsy' })
     .trim()
     .isEmail()
     .withMessage('Please enter a valid email address.')
