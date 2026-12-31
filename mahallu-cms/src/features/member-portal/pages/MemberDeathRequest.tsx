@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/authStore';
 import { memberPortalService, FamilyMember } from '@/services/memberPortalService';
 import { ROUTES } from '@/constants/routes';
 import Card from '@/components/ui/Card';
+import PhoneInput from '@/components/ui/PhoneInput';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import DatePicker from '@/components/ui/DatePicker';
 import AppSelect from '@/components/ui/AppSelect';
@@ -281,19 +282,7 @@ export default function MemberDeathRequest() {
                     <p className="text-red-500 text-label mt-1">{errors.informantRelation}</p>
                   )}
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Phone Number
-                  </label>
-                  <input
-                    aria-label="Phone Number"
-                    type="tel"
-                    value={informantPhone}
-                    onChange={(e) => setInformantPhone(e.target.value)}
-                    placeholder="Contact number"
-                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
+                <PhoneInput label="Phone Number" value={informantPhone} onChange={setInformantPhone} />
               </div>
             </div>
           </div>

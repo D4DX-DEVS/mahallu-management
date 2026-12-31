@@ -6,13 +6,13 @@ import Button from '@/components/ui/Button';
 import DatePicker from '@/components/ui/DatePicker';
 import FormSection from '@/components/ui/FormSection';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import Modal from '@/components/ui/Modal';
 import Alert from '@/components/ui/Alert';
 import { memberPortalService } from '@/services/memberPortalService';
 import { toast } from '@/store/toastStore';
 import { errorMessage } from '@/utils/errors';
-import { sanitizeDigits } from '@/utils/validation';
 import { INCOME_RANGE_OPTIONS, OCCUPATION_SECTOR_OPTIONS } from '@/features/members/components/SocioEconomicSection';
 import {
   EARLIEST_DOB,
@@ -85,6 +85,7 @@ export default function AddFamilyMember({ educationOptions, onAdded }: AddFamily
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -202,18 +203,11 @@ export default function AddFamilyMember({ educationOptions, onAdded }: AddFamily
                 startMonth={EARLIEST_DOB}
                 endMonth={LATEST_DOB}
               />
-              <Input
+              <PhoneField
+                control={control}
+                name="phone"
                 label="Phone"
-                type="tel"
-                inputMode="numeric"
-                {...register('phone')}
-                onChange={(event) =>
-                  setValue('phone', sanitizeDigits(event.target.value, 10), { shouldValidate: true, shouldDirty: true })
-                }
-                error={errors.phone?.message}
                 required
-                maxLength={10}
-                placeholder="9876543210"
                 helperText="A child can use a parent’s number."
               />
             </div>

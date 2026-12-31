@@ -189,7 +189,7 @@ router.get('/', listQuery(), validationHandler, getAllMembers);
  *                       description: YYYY-MM-DD, not in the future; the age is worked out from it
  *                     phone:
  *                       type: string
- *                       description: 10 digits
+ *                       description: 10 digits for an Indian number, or + and the country code for any other (+971501234567)
  *                     maritalStatus:
  *                       type: string
  *                       enum: [single, married, divorced, widowed]

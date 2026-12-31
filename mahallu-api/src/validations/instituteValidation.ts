@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { EMAIL_KEEP_AS_TYPED } from './common';
 
 export const createInstituteValidation = [
@@ -27,8 +28,8 @@ export const createInstituteValidation = [
   body('contactNo')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit contact number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, 'contact number')),
   body('email')
     .optional()
     .trim()
@@ -67,8 +68,8 @@ export const updateInstituteValidation = [
   body('contactNo')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit contact number.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, 'contact number')),
   body('email')
     .optional()
     .trim()

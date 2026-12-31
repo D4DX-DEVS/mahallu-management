@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { isStoredPhone, phoneMessage } from '../shared/phoneNumber';
 import { sanitizeRichText } from '../utils/htmlSanitizer';
 import { MAHR_TYPES } from '../models/Registration';
 
@@ -218,8 +219,8 @@ export const createDeathRegistrationValidation = [
   body('informantPhone')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit informant phone.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, 'informant phone')),
   body('status')
     .optional()
     .isIn(['pending', 'correction_required', 'approved', 'rejected'])
@@ -258,8 +259,8 @@ export const updateDeathRegistrationValidation = [
   body('informantPhone')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit informant phone.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, 'informant phone')),
   body('status')
     .optional()
     .isIn(['pending', 'correction_required', 'approved', 'rejected'])
@@ -283,8 +284,8 @@ export const createNOCValidation = [
   body('applicantPhone')
     .optional()
     .trim()
-    .matches(/^[0-9]{10}$/)
-    .withMessage('Please enter a 10-digit applicant phone.'),
+    .custom(isStoredPhone)
+    .withMessage((value: unknown) => phoneMessage(value, 'applicant phone')),
   body('purposeTitle')
     .optional()
     .trim()

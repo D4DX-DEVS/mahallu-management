@@ -194,7 +194,7 @@ export default function MembersList() {
       align: 'center',
       render: (_, row) => <span className="tabular-nums">{row.age ?? '-'}</span>,
     },
-    { key: 'phone', label: 'Phone', width: '7.5rem', priority: 'secondary', render: (phone) => <span className="tabular-nums">{phone || '-'}</span> },
+    { key: 'phone', label: 'Phone', width: '9.5rem', priority: 'secondary', render: (phone) => <span className="tabular-nums">{phone || '-'}</span> },
     { key: 'education', label: 'Education', width: '8rem', priority: 'tertiary', render: (edu) => edu || '-' },
     {
       key: 'status',

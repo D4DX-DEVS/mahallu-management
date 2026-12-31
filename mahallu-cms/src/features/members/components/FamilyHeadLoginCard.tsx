@@ -10,6 +10,7 @@ import { memberService } from '@/services/memberService';
 import { toast } from '@/store/toastStore';
 import { errorMessage } from '@/utils/errors';
 import { toTitleCase } from '@/utils/format';
+import { internationalDigits } from '@/utils/phoneNumber';
 import type { Member } from '@/types';
 
 /** The message handed to the family head: where to sign in, and with what. */
@@ -86,7 +87,7 @@ export default function FamilyHeadLoginCard({ member }: { member: Member }) {
     const value = await loadPassword();
     if (!value) return;
     // Opens a chat with the family head's own number, the message typed in and waiting to be sent.
-    const link = `https://wa.me/91${username}?text=${encodeURIComponent(shareMessage(username, value))}`;
+    const link = `https://wa.me/${internationalDigits(username)}?text=${encodeURIComponent(shareMessage(username, value))}`;
     window.open(link, '_blank', 'noopener,noreferrer');
   };
 

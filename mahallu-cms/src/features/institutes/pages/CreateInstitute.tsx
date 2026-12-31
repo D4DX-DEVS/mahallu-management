@@ -1,4 +1,4 @@
-import { useState, ChangeEvent } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -7,12 +7,14 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { ROUTES } from '@/constants/routes';
 import { instituteService } from '@/services/instituteService';
 import { toast } from '@/store/toastStore';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const instituteSchema = z.object({
   name: z
@@ -30,11 +32,7 @@ const instituteSchema = z.object({
   type: z.enum(['institute', 'madrasa', 'orphanage', 'hospital', 'other']),
   joinDate: z.string().max(200, 'Please keep the join date to 200 characters or less.').min(1, 'Join Date is required'),
   description: z.string().max(3000, 'Please keep the description to 3000 characters or less.').optional(),
-  contactNo: z
-    .string()
-    .max(200, 'Please keep the contact no to 200 characters or less.')
-    .regex(/^[0-9]*$/, 'Contact number must contain numbers only.')
-    .optional(),
+  contactNo: optionalPhoneSchema,
   email: z.string().max(254, 'Please keep the email to 254 characters or less.').email('Invalid email').optional().or(z.literal('')),
   status: z.enum(['active', 'inactive']).optional(),
 });
@@ -46,6 +44,7 @@ export default function CreateInstitute() {
   const [error, setError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<InstituteFormData>({
@@ -56,16 +55,6 @@ export default function CreateInstitute() {
       joinDate: new Date().toISOString().split('T')[0],
     },
   });
-
-  /*
-   * Strips non-digit characters as they're typed or pasted, so a pasted
-   * "987abc123" lands as "987123" instead of failing validation only at
-   * submit time. */
-  const contactNoField = register('contactNo');
-  const handleContactNoChange = (event: ChangeEvent<HTMLInputElement>) => {
-    event.target.value = event.target.value.replace(/\D/g, '');
-    contactNoField.onChange(event);
-  };
 
   const onSubmit = async (data: InstituteFormData) => {
     try {
@@ -161,15 +150,7 @@ export default function CreateInstitute() {
               error={errors.joinDate?.message}
               required
             />
-            <Input
-              label="Contact No."
-              type="tel"
-              inputMode="numeric"
-              {...contactNoField}
-              onChange={handleContactNoChange}
-              error={errors.contactNo?.message}
-              placeholder="Contact Number"
-            />
+            <PhoneField control={control} name="contactNo" label="Contact No." />
             <Input
               label="Email"
               type="email"

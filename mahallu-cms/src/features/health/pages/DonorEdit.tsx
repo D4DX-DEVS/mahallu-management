@@ -7,9 +7,10 @@ import { FiArrowLeft } from 'react-icons/fi';
 import { getHealthResourceById, updateHealthResource } from '@/services/healthService';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { phoneSchema, sanitizeDigits } from '@/utils/validation';
+import { phoneSchema } from '@/utils/validation';
 import Select from '@/components/ui/Select';
 
 const donorSchema = z.object({
@@ -33,6 +34,7 @@ export default function DonorEdit() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors },
@@ -114,18 +116,7 @@ export default function DonorEdit() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Contact Number *</label>
-              <Input
-                {...register('contactNo')}
-                onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                className={errors.contactNo ? 'border-red-500' : ''}
-              />
-              {errors.contactNo && <span className="text-red-500 text-sm">{errors.contactNo.message}</span>}
-            </div>
+            <PhoneField control={control} name="contactNo" label="Contact Number" required />
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Availability</label>

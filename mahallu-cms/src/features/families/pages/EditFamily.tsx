@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ROUTES } from '@/constants/routes';
@@ -18,9 +19,9 @@ import { Family } from '@/types';
 import { getTenantId } from '@/utils/tenantHelper';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { sanitizeDigits } from '@/utils/validation';
 import { toTitleCase } from '@/utils/format';
 import { toast } from '@/store/toastStore';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const familySchema = z.object({
   mahallId: z.string().max(200, 'Please keep the mahall to 200 characters or less.').optional(),
@@ -29,10 +30,7 @@ const familySchema = z.object({
   houseNameMl: z.string().max(200, 'Please keep the house name to 200 characters or less.').optional(),
   familyHead: z.string().max(200, 'Please keep the family head to 200 characters or less.').optional(),
   familyHeadMl: z.string().max(200, 'Please keep the family head to 200 characters or less.').optional(),
-  contactNo: z
-    .string()
-    .optional()
-    .refine((val) => !val || /^\d{10}$/.test(val), { message: 'Contact number must be exactly 10 digits' }),
+  contactNo: optionalPhoneSchema,
   wardNumber: z
     .string()
     .optional()
@@ -81,6 +79,7 @@ export default function EditFamily() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -225,16 +224,7 @@ export default function EditFamily() {
           <section className="space-y-4 border-t border-border pt-6">
             <h2 className="text-sm font-semibold text-foreground">Contact</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Input
-                label="Contact No."
-                type="tel"
-                inputMode="numeric"
-                {...register('contactNo')}
-                onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.contactNo?.message}
-                placeholder="10-digit mobile"
-                maxLength={10}
-              />
+              <PhoneField control={control} name="contactNo" label="Contact No." />
               <Input label="Ward Number" {...register('wardNumber')} error={errors.wardNumber?.message} placeholder="e.g. 12" type="number" min={1} />
             </div>
           </section>

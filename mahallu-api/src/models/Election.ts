@@ -119,7 +119,7 @@ const ElectionVoteSchema = new Schema<IElectionVote>(
     candidateIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Member' }], required: true },
     channel: { type: String, enum: ['app', 'link'], required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
-    verifiedPhone: { type: String, trim: true, maxlength: 15 },
+    verifiedPhone: { type: String, trim: true, maxlength: 16 },
   },
   { timestamps: true }
 );

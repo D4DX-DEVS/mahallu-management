@@ -13,6 +13,7 @@ import Table from '@/components/ui/Table';
 import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { Khateeb, religiousService, KHATEEB_STATUS_OPTIONS } from '@/services/religiousService';
 import { memberService } from '@/services/memberService';
@@ -25,7 +26,7 @@ import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
 import StatusBadge from '@/components/ui/StatusBadge';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 import { fetchAllPages } from '@/services/api';
 import { logError } from '@/utils/safeLog';
 
@@ -60,6 +61,7 @@ export default function KhateebsList() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
@@ -312,16 +314,7 @@ export default function KhateebsList() {
             />
           </div>
 
-          <Input
-            label="Contact No"
-            type="tel"
-            inputMode="numeric"
-            maxLength={10}
-            {...register('contactNo')}
-            onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-            placeholder="Enter contact number"
-            error={errors.contactNo?.message}
-          />
+          <PhoneField control={control} name="contactNo" label="Contact No" />
 
           <Select label="Status" {...register('status')} options={KHATEEB_STATUS_OPTIONS} />
 

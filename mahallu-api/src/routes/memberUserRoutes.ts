@@ -136,7 +136,7 @@ router.put('/profile', updateOwnProfileValidation, validationHandler, updateOwnP
  *               nameMl: { type: string }
  *               gender: { type: string }
  *               dateOfBirth: { type: string, format: date }
- *               phone: { type: string, description: '10 digits' }
+ *               phone: { type: string, description: '10 digits for an Indian number, or + and the country code for any other (+971501234567)' }
  *               relationship: { type: string }
  *               relationshipOther: { type: string }
  *               maritalStatus: { type: string }

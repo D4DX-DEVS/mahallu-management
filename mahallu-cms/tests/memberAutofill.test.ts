@@ -10,7 +10,7 @@ import {
   inheritanceFill,
   khateebFill,
   nikahPartyFill,
-  phoneDigits,
+  storedPhone,
   planAutofill,
   type Fill,
 } from '../src/utils/memberAutofill.ts';
@@ -30,10 +30,11 @@ describe('small helpers', () => {
     assert.equal(familyIdOf(null), '');
   });
 
-  test('phoneDigits keeps digits only and the last ten when a country code is present', () => {
-    assert.equal(phoneDigits('98765 43210'), '9876543210');
-    assert.equal(phoneDigits('+91 98765-43210'), '9876543210');
-    assert.equal(phoneDigits(undefined), '');
+  test('storedPhone drops spacing and +91, and keeps the country code of any other country', () => {
+    assert.equal(storedPhone('98765 43210'), '9876543210');
+    assert.equal(storedPhone('+91 98765-43210'), '9876543210');
+    assert.equal(storedPhone('+971 50 123 4567'), '+971501234567');
+    assert.equal(storedPhone(undefined), '');
   });
 
   test('dateInputValue gives YYYY-MM-DD and nothing for a missing or bad date', () => {

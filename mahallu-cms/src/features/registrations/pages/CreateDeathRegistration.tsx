@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { ROUTES } from '@/constants/routes';
 import { registrationService } from '@/services/registrationService';
@@ -17,7 +18,7 @@ import { toast } from '@/store/toastStore';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 import { useMemberAutofill } from '@/hooks/useMemberAutofill';
 import { deceasedFill } from '@/utils/memberAutofill';
 import { causeOfDeathOptions } from '../deathCause';
@@ -46,6 +47,7 @@ export default function CreateDeathRegistration() {
   const [members, setMembers] = useState<Member[]>([]);
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -169,16 +171,7 @@ export default function CreateDeathRegistration() {
             </h3>
             <Input label="Informant Name" {...register('informantName')} placeholder="Informant Name" />
             <Input label="Relation" {...register('informantRelation')} placeholder="Relation to Deceased" />
-            <Input
-              label="Informant Phone"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              {...register('informantPhone')}
-              onChange={(e) => setValue('informantPhone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-              placeholder="Phone Number"
-              error={errors.informantPhone?.message}
-            />
+            <PhoneField control={control} name="informantPhone" label="Informant Phone" />
             <Input label="Remarks" {...register('remarks')} placeholder="Remarks" className="md:col-span-2" />
           </div>
 

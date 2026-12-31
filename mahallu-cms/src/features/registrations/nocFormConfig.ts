@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 export const DEFAULT_NOC_DESCRIPTION = `
 <p>To Whom It May Concern,</p>
@@ -44,10 +45,7 @@ export const createNocSchema = z.object({
     .min(2, 'Applicant name must be between 2 and 100 characters')
     .max(100, 'Applicant name must be between 2 and 100 characters'),
   applicantNameMl: z.string().optional(),
-  applicantPhone: z
-    .string()
-    .optional()
-    .refine((v) => !v || /^[0-9]{10}$/.test(v), 'Applicant phone must be exactly 10 digits'),
+  applicantPhone: optionalPhoneSchema,
   purposeTitle: z
     .string()
     .min(2, 'Purpose title must be between 2 and 200 characters')

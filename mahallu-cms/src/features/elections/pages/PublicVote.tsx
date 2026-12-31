@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
+import PhoneInput from '@/components/ui/PhoneInput';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import DateInput from '@/components/ui/DateInput';
@@ -13,6 +14,7 @@ import { safeApiMessage } from '@/utils/errors';
 import { toTitleCase } from '@/utils/format';
 import Ballot from '../components/Ballot';
 import { formatWhen, timeLeft } from '../electionUtils';
+import { normalizePhone } from '@/utils/phoneNumber';
 
 type Step = 'verify' | 'choose' | 'ballot' | 'done';
 
@@ -45,8 +47,8 @@ export default function PublicVote() {
 
   const verify = async (memberId?: string) => {
     setError(null);
-    if (!familyId.trim() || phone.replace(/\D/g, '').length < 10 || !dob) {
-      setError('Please enter your Family ID, a 10-digit mobile number and your date of birth.');
+    if (!familyId.trim() || !normalizePhone(phone) || !dob) {
+      setError('Please enter your Family ID, your mobile number and your date of birth.');
       return;
     }
     try {
@@ -153,13 +155,11 @@ export default function PublicVote() {
                   }}
                 >
                   <Input label="Family ID" required value={familyId} onChange={(e) => setFamilyId(e.target.value)} autoComplete="off" placeholder="As on your family card" />
-                  <Input
+                  <PhoneInput
                     label="Mobile number"
                     required
-                    type="tel"
-                    inputMode="numeric"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={setPhone}
                     helperText="Your own number or your family's number registered with the Mahallu."
                   />
                   <DateInput label="Your date of birth" required value={dob} onValueChange={setDob} max={today()} />

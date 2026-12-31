@@ -6,10 +6,11 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { instituteService } from '@/services/instituteService';
 import { errorMessage } from '@/utils/errors';
-import { optionalPhoneSchema, sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const instituteSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -35,8 +36,8 @@ export default function QuickAddInstitute({ open, onClose, onCreated }: Props) {
 
   const {
     register,
+    control,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<InstituteFormData>({
     resolver: zodResolver(instituteSchema),
@@ -112,16 +113,7 @@ export default function QuickAddInstitute({ open, onClose, onCreated }: Props) {
             error={errors.joinDate?.message}
             required
           />
-          <Input
-            label="Contact No."
-            type="tel"
-            inputMode="numeric"
-            maxLength={10}
-            {...register('contactNo')}
-            onChange={(e) => setValue('contactNo', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-            placeholder="Contact Number"
-            error={errors.contactNo?.message}
-          />
+          <PhoneField control={control} name="contactNo" label="Contact No." />
           <Input
             label="Email"
             type="email"

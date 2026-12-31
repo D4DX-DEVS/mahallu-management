@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import Button from '@/components/ui/Button';
+import PhoneField from '@/components/ui/PhoneField';
 import Card from '@/components/ui/Card';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import { FiTrash2, FiPlus } from 'react-icons/fi';
@@ -13,7 +14,7 @@ import { fetchAllPages } from '@/services/api';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { sanitizeDigits } from '@/utils/validation';
+import { normalizePhone, phoneMessage } from '@/utils/phoneNumber';
 
 interface FormData {
   deceasedName?: string;
@@ -209,34 +210,13 @@ export default function InheritanceCreate() {
                             </p>
                           )}
                         </div>
-                        <div>
-                          <label className="block text-label font-medium mb-1">Contact No</label>
-                          <input
-                            aria-label="Contact No"
-                            {...register(`heirs.${idx}.contactNo`, {
-                              pattern: {
-                                value: /^[0-9]{10}$/,
-                                message: 'Please enter a 10-digit phone number.',
-                              },
-                            })}
-                            onChange={(e) =>
-                              setValue(`heirs.${idx}.contactNo`, sanitizeDigits(e.target.value, 10), {
-                                shouldValidate: true,
-                                shouldDirty: true,
-                              })
-                            }
-                            type="tel"
-                            inputMode="numeric"
-                            maxLength={10}
-                            placeholder="Optional"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                          />
-                          {errors.heirs?.[idx]?.contactNo && (
-                            <p className="text-red-600 text-label mt-1">
-                              {errors.heirs[idx]?.contactNo?.message}
-                            </p>
-                          )}
-                        </div>
+                        <PhoneField
+                          control={control}
+                          name={`heirs.${idx}.contactNo`}
+                          label="Contact No"
+                          placeholder="Optional"
+                          rules={{ validate: (value: string | undefined) => !value || Boolean(normalizePhone(value)) || phoneMessage(value) }}
+                        />
                       </div>
 
                       {heirsFields.length > 1 && (

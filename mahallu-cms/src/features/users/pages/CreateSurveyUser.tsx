@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import CredentialFields from '../components/CredentialFields';
 import { credentialFields, passwordsMatch, withoutConfirmation } from '../credentialRules';
@@ -18,7 +19,7 @@ import { Tenant } from '@/types/tenant';
 import { errorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
-import { sanitizeDigits } from '@/utils/validation';
+import { phoneSchema } from '@/utils/validation';
 
 const userSchema = z.object({
   name: z
@@ -26,7 +27,7 @@ const userSchema = z.object({
     .min(2, 'Name must be at least 2 characters')
     .max(100, 'Name must not exceed 100 characters'),
   nameMl: z.string().max(200, 'Please keep the name to 200 characters or less.').optional(),
-  phone: z.string().max(200, 'Please keep the phone to 200 characters or less.').regex(/^[0-9]{10}$/, 'Phone number must be exactly 10 digits'),
+  phone: phoneSchema,
   email: z.string().max(254, 'Please keep the email to 254 characters or less.').email('Invalid email address').optional().or(z.literal('')),
   tenantId: z.string().max(200, 'Please keep the tenant to 200 characters or less.').optional(),
   permissions: z.object({
@@ -47,9 +48,9 @@ export default function CreateSurveyUser() {
   const { isSuperAdmin, currentTenantId } = useAuthStore();
   const {
     register,
+    control,
     handleSubmit,
     watch,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<UserFormData>({
     resolver: zodResolver(userSchema),
@@ -158,19 +159,7 @@ export default function CreateSurveyUser() {
                   className="font-malayalam"
                 />
               </div>
-              <Input
-                label="Phone Number"
-                type="tel"
-                inputMode="numeric"
-                {...register('phone')}
-                onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.phone?.message}
-                required
-                placeholder="9876543210"
-                pattern="[0-9]{10}"
-                maxLength={10}
-                title="Phone number must be exactly 10 digits"
-              />
+              <PhoneField control={control} name="phone" label="Phone Number" required />
               <Input
                 label="Email"
                 type="email"

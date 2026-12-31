@@ -44,7 +44,7 @@ export const publicCodeValidation = [
 export const publicVerifyValidation = [
   ...publicCodeValidation,
   body('familyId').isString().trim().isLength({ min: 1, max: 40 }).withMessage('Please enter your Family ID.'),
-  body('phone').isString().isLength({ min: 10, max: 20 }).withMessage('Please enter a 10-digit mobile number.'),
+  body('phone').isString().isLength({ min: 7, max: 24 }).withMessage('Please enter a full mobile number.'),
   body('dateOfBirth').isString().isLength({ min: 8, max: 10 }).withMessage('Please enter your date of birth.'),
   body('memberId').optional({ values: 'falsy' }).isMongoId().withMessage('Please choose your name from the list.'),
 ];

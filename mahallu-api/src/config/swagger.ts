@@ -1,6 +1,10 @@
 import swaggerJsdoc from 'swagger-jsdoc';
 import { SwaggerDefinition } from 'swagger-jsdoc';
 
+/** The stored form of a phone number (shared/phoneNumber.ts). */
+const PHONE_PATTERN = '^([0-9]{10}|\\+[1-9][0-9]{6,14})$';
+const PHONE_DESCRIPTION = '10 digits for an Indian number, or + and the country code for any other (+971501234567)';
+
 const swaggerDefinition: SwaggerDefinition = {
   openapi: '3.0.0',
   info: {
@@ -141,8 +145,8 @@ All responses follow this format:
           phone: {
             type: 'string',
             example: '9876543210',
-            pattern: '^[0-9]{10}$',
-            description: '10-digit phone number',
+            pattern: PHONE_PATTERN,
+            description: PHONE_DESCRIPTION,
           },
           email: {
             type: 'string',
@@ -221,8 +225,8 @@ All responses follow this format:
           phone: {
             type: 'string',
             example: '9876543210',
-            pattern: '^[0-9]{10}$',
-            description: '10-digit phone number (must be unique per tenant)',
+            pattern: PHONE_PATTERN,
+            description: `${PHONE_DESCRIPTION} (must be unique per tenant)`,
           },
           email: {
             type: 'string',
@@ -272,7 +276,7 @@ All responses follow this format:
           phone: {
             type: 'string',
             example: '9876543210',
-            pattern: '^[0-9]{10}$',
+            pattern: PHONE_PATTERN,
             description: 'Updated phone number',
           },
           email: {
@@ -495,8 +499,8 @@ All responses follow this format:
           phone: {
             type: 'string',
             example: '9876543210',
-            pattern: '^[0-9]{10}$',
-            description: 'Phone number (optional, must be 10 digits if provided)',
+            pattern: PHONE_PATTERN,
+            description: `${PHONE_DESCRIPTION} (optional)`,
           },
           education: {
             type: 'string',
@@ -590,8 +594,8 @@ All responses follow this format:
           phone: {
             type: 'string',
             example: '9876543210',
-            pattern: '^[0-9]{10}$',
-            description: 'Phone number (optional, must be exactly 10 digits)',
+            pattern: PHONE_PATTERN,
+            description: `${PHONE_DESCRIPTION} (optional)`,
           },
           education: {
             type: 'string',
@@ -792,7 +796,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'institute' },
           joinDate: { type: 'string', format: 'date-time', example: '2024-01-01T00:00:00.000Z' },
           description: { type: 'string', example: 'Islamic educational institute' },
-          contactNo: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email', example: 'info@alazhar.in' },
           address: {
             type: 'object',
@@ -819,7 +823,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'institute' },
           joinDate: { type: 'string', format: 'date-time', example: '2024-01-01T00:00:00.000Z' },
           description: { type: 'string', example: 'Islamic educational institute' },
-          contactNo: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email', example: 'info@alazhar.in' },
           address: {
             type: 'object',
@@ -841,7 +845,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'] },
           joinDate: { type: 'string', format: 'date-time' },
           description: { type: 'string' },
-          contactNo: { type: 'string', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email' },
           status: { type: 'string', enum: ['active', 'inactive'] },
         },
@@ -855,7 +859,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'program' },
           joinDate: { type: 'string', format: 'date-time', example: '2024-01-01T00:00:00.000Z' },
           description: { type: 'string', example: 'Educational program for youth' },
-          contactNo: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email', example: 'program@example.com' },
           address: {
             type: 'object',
@@ -882,7 +886,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'program' },
           joinDate: { type: 'string', format: 'date-time' },
           description: { type: 'string' },
-          contactNo: { type: 'string', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email' },
           address: {
             type: 'object',
@@ -904,7 +908,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'] },
           joinDate: { type: 'string', format: 'date-time' },
           description: { type: 'string' },
-          contactNo: { type: 'string', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email' },
           status: { type: 'string', enum: ['active', 'inactive'] },
         },
@@ -918,7 +922,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'madrasa' },
           joinDate: { type: 'string', format: 'date-time', example: '2024-01-01T00:00:00.000Z' },
           description: { type: 'string', example: 'Islamic educational institution' },
-          contactNo: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email', example: 'info@darululoom.in' },
           address: {
             type: 'object',
@@ -945,7 +949,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'], example: 'madrasa' },
           joinDate: { type: 'string', format: 'date-time' },
           description: { type: 'string' },
-          contactNo: { type: 'string', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email' },
           address: {
             type: 'object',
@@ -967,7 +971,7 @@ All responses follow this format:
           type: { type: 'string', enum: ['institute', 'program', 'madrasa'] },
           joinDate: { type: 'string', format: 'date-time' },
           description: { type: 'string' },
-          contactNo: { type: 'string', pattern: '^[0-9]{10}$' },
+          contactNo: { type: 'string', pattern: PHONE_PATTERN },
           email: { type: 'string', format: 'email' },
           status: { type: 'string', enum: ['active', 'inactive'] },
         },
@@ -1133,7 +1137,7 @@ All responses follow this format:
           familyId: { type: 'string', example: '507f1f77bcf86cd799439013' },
           informantName: { type: 'string', example: 'Mohammed Ali' },
           informantRelation: { type: 'string', example: 'Son' },
-          informantPhone: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          informantPhone: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           status: { type: 'string', enum: ['pending', 'approved', 'rejected'], example: 'pending' },
           remarks: { type: 'string', example: 'Registration pending approval' },
           tenantId: { type: 'string', example: '507f1f77bcf86cd799439012' },
@@ -1155,7 +1159,7 @@ All responses follow this format:
           familyId: { type: 'string' },
           informantName: { type: 'string' },
           informantRelation: { type: 'string' },
-          informantPhone: { type: 'string', pattern: '^[0-9]{10}$' },
+          informantPhone: { type: 'string', pattern: PHONE_PATTERN },
           status: { type: 'string', enum: ['pending', 'approved', 'rejected'], example: 'pending' },
           remarks: { type: 'string' },
         },
@@ -1166,7 +1170,7 @@ All responses follow this format:
           _id: { type: 'string', example: '507f1f77bcf86cd799439022' },
           applicantName: { type: 'string', example: 'Ahmed Ali', minLength: 2, maxLength: 100 },
           applicantId: { type: 'string', example: '507f1f77bcf86cd799439014' },
-          applicantPhone: { type: 'string', example: '9876543210', pattern: '^[0-9]{10}$' },
+          applicantPhone: { type: 'string', example: '9876543210', pattern: PHONE_PATTERN },
           purpose: { type: 'string', example: 'Travel abroad for business', minLength: 2, maxLength: 500 },
           type: { type: 'string', enum: ['common', 'nikah'], example: 'common' },
           nikahRegistrationId: { type: 'string', example: '507f1f77bcf86cd799439020' },
@@ -1186,7 +1190,7 @@ All responses follow this format:
         properties: {
           applicantName: { type: 'string', example: 'Ahmed Ali', minLength: 2, maxLength: 100 },
           applicantId: { type: 'string' },
-          applicantPhone: { type: 'string', pattern: '^[0-9]{10}$' },
+          applicantPhone: { type: 'string', pattern: PHONE_PATTERN },
           purpose: { type: 'string', example: 'Travel abroad for business', minLength: 2, maxLength: 500 },
           type: { type: 'string', enum: ['common', 'nikah'], example: 'common' },
           nikahRegistrationId: { type: 'string' },

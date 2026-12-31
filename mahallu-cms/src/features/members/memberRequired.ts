@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizePhone, phoneMessage } from '../../utils/phoneNumber.ts';
 
 /*
  * The personal details every NEW member must have, besides the family, the name and the gender (memberGender.ts):
@@ -12,7 +13,6 @@ import { z } from 'zod';
 export const NAME_ML_REQUIRED_MESSAGE = 'Please enter the name in Malayalam.';
 export const DOB_REQUIRED_MESSAGE = 'Please choose the date of birth.';
 export const PHONE_REQUIRED_MESSAGE = 'Please enter the phone number.';
-export const PHONE_FORMAT_MESSAGE = 'Enter 10 digits';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -51,7 +51,8 @@ export const requiredDateOfBirthSchema = z
 export const requiredPhoneSchema = z
   .string({ required_error: PHONE_REQUIRED_MESSAGE })
   .min(1, PHONE_REQUIRED_MESSAGE)
-  .regex(/^\d{10}$/, PHONE_FORMAT_MESSAGE);
+  .refine((value) => normalizePhone(value) !== undefined, (value) => ({ message: phoneMessage(value) }))
+  .transform((value) => normalizePhone(value) ?? value);
 
 /**
  * One date-of-birth cell of a CSV import, as 'YYYY-MM-DD'. Takes 1992-02-25 and the way dates are usually typed
@@ -70,9 +71,11 @@ export const normalizeDateOfBirthCell = (raw: string): { value: string } | { err
   return { value: iso };
 };
 
-/** One phone cell of a CSV import: spaces, dashes, brackets and a leading +91 are dropped; 10 digits remain. */
+export const PHONE_CELL_HINT = '10 digits. Outside India, + and the country code first: +971501234567.';
+
+/** One phone cell of an import: ten digits for an Indian number, "+" and the country code for any other. */
 export const normalizePhoneCell = (raw: string): { value: string } | { error: string } => {
-  const digits = raw.replace(/[\s()-]/g, '').replace(/^\+?91(?=\d{10}$)/, '');
-  if (/^\d{10}$/.test(digits)) return { value: digits };
-  return { error: `Phone must be 10 digits (found "${raw.trim()}").` };
+  const value = normalizePhone(raw);
+  if (value) return { value };
+  return { error: `Phone must be 10 digits, or start with + and the country code (found "${raw.trim()}").` };
 };

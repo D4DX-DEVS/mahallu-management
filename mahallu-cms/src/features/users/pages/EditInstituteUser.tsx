@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ROUTES } from '@/constants/routes';
@@ -14,7 +15,7 @@ import { userService } from '@/services/userService';
 import { User } from '@/types';
 import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
-import { phoneSchema, sanitizeDigits } from '@/utils/validation';
+import { phoneSchema } from '@/utils/validation';
 
 const userSchema = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Full Name is required'),
@@ -40,6 +41,7 @@ export default function EditInstituteUser() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -134,17 +136,7 @@ export default function EditInstituteUser() {
                   className="font-malayalam"
                 />
               </div>
-              <Input
-                label="Phone Number"
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                {...register('phone')}
-                onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.phone?.message}
-                required
-                placeholder="Phone Number"
-              />
+              <PhoneField control={control} name="phone" label="Phone Number" required />
               <Input
                 label="Email"
                 type="email"

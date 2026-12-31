@@ -7,6 +7,7 @@ import { FiSave, FiX } from 'react-icons/fi';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PhoneField from '@/components/ui/PhoneField';
 import Select from '@/components/ui/Select';
 import Alert from '@/components/ui/Alert';
 import Checkbox from '@/components/ui/Checkbox';
@@ -46,7 +47,7 @@ import { errorMessage, loadErrorMessage } from '@/utils/errors';
 import PageHeader from '@/components/layout/PageHeader';
 import { toTitleCase } from '@/utils/format';
 import { toast } from '@/store/toastStore';
-import { sanitizeDigits } from '@/utils/validation';
+import { optionalPhoneSchema } from '@/utils/validation';
 
 const memberSchemaShape = z.object({
   name: z.string().max(200, 'Please keep the name to 200 characters or less.').min(1, 'Name is required'),
@@ -64,10 +65,7 @@ const memberSchemaShape = z.object({
     .optional()
     .or(z.literal('')),
   healthStatus: z.string().max(200, 'Please keep the health status to 200 characters or less.').optional(),
-  phone: z
-    .string()
-    .optional()
-    .refine((val) => !val || /^\d{10}$/.test(val), { message: 'Phone number must be exactly 10 digits' }),
+  phone: optionalPhoneSchema,
   education: z.string().max(200, 'Please keep the education to 200 characters or less.').optional(),
   maritalStatus: z.enum(['single', 'married', 'divorced', 'widowed']).optional().or(z.literal('')),
   marriageCount: z.preprocess(
@@ -172,6 +170,7 @@ export default function EditMember() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     reset,
@@ -416,15 +415,10 @@ export default function EditMember() {
                 helperText={dateOfBirth ? 'Calculated from date of birth.' : undefined}
               />
 
-              <Input
+              <PhoneField
+                control={control}
+                name="phone"
                 label="Phone"
-                type="tel"
-                inputMode="numeric"
-                {...register('phone')}
-                onChange={(e) => setValue('phone', sanitizeDigits(e.target.value, 10), { shouldValidate: true, shouldDirty: true })}
-                error={errors.phone?.message}
-                placeholder="9876543210"
-                maxLength={10}
                 required={isFamilyHead}
                 helperText={isFamilyHead ? 'The family head signs in with this number. Changing it changes their sign-in.' : undefined}
               />

@@ -7,6 +7,7 @@ import { getPaginationParams, createPaginationResponse } from '../utils/paginati
 import { stripImmutable } from '../utils/sanitizeUpdate';
 import { sendPushNotification, getTenantPlayerIds } from '../services/oneSignalService';
 import { sendWhatsAppMessage } from '../services/dxingService';
+import { canonicalPhone } from '../utils/phone';
 
 import { sendFailure } from '../utils/userMessages';
 import { regexLiteral } from '../utils/queryGuard';
@@ -173,7 +174,7 @@ const resolveAudience = async (announcement: any): Promise<Audience> => {
   const phones: string[] = [];
   for (const family of families) {
     const phone = typeof family?.contactNo === 'string' ? family.contactNo.trim() : '';
-    const key = phone.replace(/\D/g, '').slice(-10);
+    const key = canonicalPhone(phone);
     if (!phone || seen.has(key)) continue;
     seen.add(key);
     phones.push(phone);

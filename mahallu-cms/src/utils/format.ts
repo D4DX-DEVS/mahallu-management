@@ -1,4 +1,5 @@
 import { format as dateFnsFormat, parseISO } from 'date-fns';
+import { HOME_COUNTRY, splitPhone } from './phoneNumber';
 
 export const formatDate = (date: string | Date, format: string = 'dd/MM/yyyy'): string => {
   try {
@@ -43,7 +44,9 @@ export const formatRupees = (amount: number | string | null | undefined): string
 };
 
 export const formatPhoneNumber = (phone: string): string => {
-  // Format: +91 12345 67890
+  // "98765 43210" in India, "+971 501234567" elsewhere
+  const { iso, national } = splitPhone(phone);
+  if (iso !== HOME_COUNTRY) return `${phone.slice(0, -national.length)} ${national}`;
   if (phone.length === 10) {
     return `${phone.slice(0, 5)} ${phone.slice(5)}`;
   }

@@ -38,11 +38,14 @@ describe('the required personal details on a new member', () => {
     assert.equal(requiredDateOfBirthSchema.safeParse('1992-02-25').success, true);
   });
 
-  test('phone: missing is refused, and it must be 10 digits', () => {
+  test('phone: missing is refused, and it must be a full number of its country', () => {
     assert.equal(firstError(requiredPhoneSchema.safeParse(undefined)), PHONE_REQUIRED_MESSAGE);
     assert.equal(firstError(requiredPhoneSchema.safeParse('')), PHONE_REQUIRED_MESSAGE);
     assert.equal(requiredPhoneSchema.safeParse('98765').success, false);
     assert.equal(requiredPhoneSchema.safeParse('9876543210').success, true);
+    assert.equal(requiredPhoneSchema.parse('+91 98765 43210'), '9876543210', 'an older record’s spelling is saved in the stored form');
+    assert.equal(requiredPhoneSchema.parse('+971501234567'), '+971501234567');
+    assert.equal(firstError(requiredPhoneSchema.safeParse('+97150')), 'Please enter a valid phone number for the selected country.');
   });
 });
 
@@ -62,11 +65,12 @@ describe('CSV cells', () => {
     assert.match((normalizeDateOfBirthCell(`${d}-${m}-${y}`) as { error: string }).error, /future/);
   });
 
-  test('phone: spacing and +91 are dropped; anything but 10 digits is an error', () => {
+  test('phone: spacing and +91 are dropped, any other country needs its +; a partial number is an error', () => {
     assert.deepEqual(normalizePhoneCell('98765 43210'), { value: '9876543210' });
     assert.deepEqual(normalizePhoneCell('+91 98765-43210'), { value: '9876543210' });
     assert.deepEqual(normalizePhoneCell('919876543210'), { value: '9876543210' });
-    for (const cell of ['98765', '9.87654E+09', '98765432101', 'none']) {
+    assert.deepEqual(normalizePhoneCell('+971 50 123 4567'), { value: '+971501234567' });
+    for (const cell of ['98765', '971501234567', '+97150', '9.87654E+09', '98765432101', 'none']) {
       assert.ok('error' in normalizePhoneCell(cell), cell);
     }
   });
