@@ -83,7 +83,7 @@ modules (counselling, maslahat, inheritance, health, welfare) are protected by p
 
 Every mutating request is written to `ActivityLog` by `middleware/activityLogger.ts`.
 `GET /api/social/activity-logs?userId=<id>` returns one user's history, tenant-scoped;
-the CMS surfaces it at **Settings → Access History**.
+the CMS surfaces it at **Settings → Access History**. It goes back `ACTIVITY_LOG_RETENTION_DAYS` (default 7).
 
 ## 5. Two-factor login
 
@@ -108,11 +108,11 @@ These variables are read by the API process. Names only: never commit values.
 | `TRUST_PROXY` | none | Number of reverse proxies in front of the API (`1` for one Nginx/load balancer), or an Express keyword/CIDR list. `true` is ignored on purpose. Needed so rate limiting and the audit log see the real client IP; without it every request looks like it comes from the proxy. Values that would trust every address (`true`, `0.0.0.0/0`, hop counts above 20) are refused with a warning. Set it to the exact number of proxies, because a number that is too high lets a client choose its own IP. See `EDGE_RATE_LIMITING.md`. |
 | `ENABLE_API_DOCS`, `API_DOCS_USER`, `API_DOCS_PASSWORD` | docs off | Swagger UI is open only in development. Elsewhere it is mounted only when `ENABLE_API_DOCS=true` **and** both credentials are set, behind HTTP Basic auth. |
 | `SHUTDOWN_TIMEOUT_MS` | `10000` | Upper bound for graceful shutdown on SIGTERM/SIGINT. |
-| `BACKGROUND_JOBS_ENABLED` | `true` | Set `false` on every instance except one: the varisangya reminder and committee-term schedulers must run once. |
+| `BACKGROUND_JOBS_ENABLED` | `true` | Set `false` on every instance except one: the varisangya reminder, committee-term and activity-log cleanup schedulers must run once. |
 | `SEED_ON_STARTUP` | `true` | Upsert-only reference categories. Set `false` to skip. |
 | `MONGO_TRANSACTIONS` | auto | `off` forces the non-transactional path. By default transactions are used only when the cluster is a replica set or sharded; see section 8. |
 | `ANNOUNCEMENT_MAX_RECIPIENTS` | `500` | Recipient cap per WhatsApp announcement send. |
-| `ACTIVITY_LOG_RETENTION_DAYS` | `180` | Activity-log entries expire after this many days (TTL index). Older entries without an expiry are never deleted. |
+| `ACTIVITY_LOG_RETENTION_DAYS` | `7` | Activity-log entries are permanently deleted after this many days: new ones by a TTL index, ones already stored by a job that runs at startup and then daily (so not where `BACKGROUND_JOBS_ENABLED=false`). Security audit rows (password resets, passwords viewed, sign-ins created) are kept for 180 days, or longer if this is set higher. |
 | `REPORT_MAX_ROWS` | `5000` | Row cap on list-style reports; a capped response carries `truncated: true`. |
 | `INDEX_BUILD_MODE` | `auto` in development/test, `gated` elsewhere | `gated` opens the connection with `autoIndex` off, runs the read-only duplicate preflight, then builds the indexes it cleared (section 7). `auto` lets Mongoose build indexes on connect. |
 | `INDEX_BUILD_WAIT_MS` | `120000` | How long startup waits for the gated index build before the server starts listening anyway (`0` = do not wait). `/api/ready` reports the real state while the build continues. |

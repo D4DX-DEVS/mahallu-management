@@ -7,21 +7,23 @@ import {
   activityLogExpiry,
   activityLogRetentionDays,
 } from '../models/Social';
+import { deleteOldActivityLogs } from '../services/activityLogCleanup';
+import { SECURITY_ACTIONS, recordSecurityEvent } from '../utils/securityAudit';
 
 /**
- * Activity-log retention: new entries get an `expiresAt` (default now + 180 days, override with
+ * Activity-log retention: new entries get an `expiresAt` (default now + 7 days, override with
  * ACTIVITY_LOG_RETENTION_DAYS) with its own TTL index. The existing createdAt index is left alone (a
- * TTL option on an existing non-TTL index would raise IndexOptionsConflict at startup), and entries
- * written before this field existed have no expiresAt, so they are never deleted.
+ * TTL option on an existing non-TTL index would raise IndexOptionsConflict at startup). Entries already
+ * stored with no expiry, or a longer one, are deleted by the daily cleanup; security audit rows are kept longer.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-03-01T10:00:00.000Z');
 
-test('the default retention is 180 days', () => {
-  assert.equal(DEFAULT_ACTIVITY_LOG_RETENTION_DAYS, 180);
-  assert.equal(activityLogRetentionDays({}), 180);
-  assert.equal(activityLogExpiry(NOW, {}).getTime(), NOW.getTime() + 180 * DAY);
+test('the default retention is 7 days', () => {
+  assert.equal(DEFAULT_ACTIVITY_LOG_RETENTION_DAYS, 7);
+  assert.equal(activityLogRetentionDays({}), 7);
+  assert.equal(activityLogExpiry(NOW, {}).getTime(), NOW.getTime() + 7 * DAY);
 });
 
 test('ACTIVITY_LOG_RETENTION_DAYS overrides it', () => {
@@ -31,9 +33,9 @@ test('ACTIVITY_LOG_RETENTION_DAYS overrides it', () => {
   assert.equal(activityLogRetentionDays({ ACTIVITY_LOG_RETENTION_DAYS: '90.9' }), 90);
 });
 
-test('a missing, empty, zero, negative or non-numeric value falls back to 180 (never "expire immediately")', () => {
+test('a missing, empty, zero, negative or non-numeric value falls back to 7 (never "expire immediately")', () => {
   for (const value of ['', '0', '-5', 'abc', 'NaN', 'Infinity', ' ']) {
-    assert.equal(activityLogRetentionDays({ ACTIVITY_LOG_RETENTION_DAYS: value }), 180, JSON.stringify(value));
+    assert.equal(activityLogRetentionDays({ ACTIVITY_LOG_RETENTION_DAYS: value }), 7, JSON.stringify(value));
   }
 });
 
@@ -67,4 +69,21 @@ test('an entry written before the field existed is not given an expiry when it i
   const legacy: any = ActivityLog.hydrate({ _id: new mongoose.Types.ObjectId(), action: 'create', entityType: 'x', httpMethod: 'POST', endpoint: '/x' });
   assert.equal(legacy.isModified('expiresAt'), false);
   assert.ok(!(ActivityLog.schema.path('expiresAt') as any).isRequired);
+});
+
+test('the cleanup deletes by age, whatever expiry is stored, and never touches security rows', async (t) => {
+  const deleteMany = t.mock.method(ActivityLog, 'deleteMany', async () => ({ acknowledged: true, deletedCount: 3 }) as any);
+  assert.equal(await deleteOldActivityLogs(NOW), 3);
+  assert.deepEqual(deleteMany.mock.calls[0].arguments[0], {
+    createdAt: { $lt: new Date(NOW.getTime() - activityLogRetentionDays() * DAY) },
+    action: { $nin: [...SECURITY_ACTIONS] },
+  });
+});
+
+test('a security audit row is kept for 180 days', async (t) => {
+  const create = t.mock.method(ActivityLog, 'create', async () => ({}) as any);
+  const before = Date.now();
+  await recordSecurityEvent({ method: 'POST', originalUrl: '/x' } as any, { action: 'reset user password', target: { id: null } });
+  const { expiresAt } = create.mock.calls[0].arguments[0] as any;
+  assert.ok(expiresAt.getTime() >= before + 180 * DAY);
 });

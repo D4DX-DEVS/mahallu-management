@@ -1,6 +1,18 @@
 import mongoose from 'mongoose';
-import { ActivityLog } from '../models/Social';
+import { ActivityLog, activityLogRetentionDays } from '../models/Social';
 import { AuthRequest } from '../middleware/authMiddleware';
+
+export const SECURITY_ACTIONS = [
+  'reset user password',
+  'change user username',
+  'create user with sign-in',
+  'family member created',
+  'family head password viewed',
+  'family head password reset',
+] as const;
+
+/** Security rows are few and matter later, so they outlive the request log (kept for 7 days by default). */
+export const SECURITY_LOG_RETENTION_DAYS = 180;
 
 /**
  * One audit row for a security-sensitive account change, in the same ActivityLog the request logger
@@ -11,13 +23,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
  * token or a temporary secret: callers pass only identifiers and labels.
  */
 export interface SecurityEvent {
-  action:
-    | 'reset user password'
-    | 'change user username'
-    | 'create user with sign-in'
-    | 'family member created'
-    | 'family head password viewed'
-    | 'family head password reset';
+  action: (typeof SECURITY_ACTIONS)[number];
   target: { id: unknown; role?: string; tenantId?: unknown };
   details?: Record<string, string | number | boolean | null | undefined>;
 }
@@ -45,6 +51,9 @@ export const recordSecurityEvent = async (req: AuthRequest, event: SecurityEvent
       ipAddress: req.ip,
       statusCode: 200,
       details: { targetRole: event.target.role, ...event.details },
+      expiresAt: new Date(
+        Date.now() + Math.max(SECURITY_LOG_RETENTION_DAYS, activityLogRetentionDays()) * 24 * 60 * 60 * 1000
+      ),
     });
   } catch (error: any) {
     console.error('[security-audit] could not record', event.action, error?.message);
