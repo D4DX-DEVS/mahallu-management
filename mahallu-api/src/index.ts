@@ -15,6 +15,7 @@ import { logTransactionMode } from './utils/transaction';
 import { seedCategories } from './utils/seedCategories';
 import { startVarisangyaReminderScheduler } from './services/varisangyaNotificationService';
 import { startCommitteeTermScheduler } from './services/committeeTermService';
+import { startActivityLogCleanup } from './services/activityLogCleanup';
 import { failInterruptedVideos } from './services/videoGuideService';
 
 // Load environment variables from the correct path
@@ -134,6 +135,8 @@ const listenForRequests = () => {
       stopJobs.push(startVarisangyaReminderScheduler());
       // Daily committee term-expiry notifications
       stopJobs.push(startCommitteeTermScheduler());
+      // Daily delete of activity logs past their retention
+      stopJobs.push(startActivityLogCleanup());
     }
     // Video-guide uploads that were mid-compression when the process last stopped. Not a scheduled
     // job: the compression queue lives in every instance that takes uploads, so every instance checks.
